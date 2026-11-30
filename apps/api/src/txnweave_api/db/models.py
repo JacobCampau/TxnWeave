@@ -6,7 +6,7 @@ the child tables `payments` and `gift_card_history_entries`. Dates are ISO text
 Blank optional values are NULL. Placeholders (incomplete nodes) are never stored (B4).
 """
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Text, text
+from sqlalchemy import CheckConstraint, Float, ForeignKey, Index, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 AMOUNT_RANGE = "BETWEEN -9999999 AND 9999999"
@@ -190,3 +190,18 @@ class InvestigationSettings(Base):
     misc_shape: Mapped[str] = mapped_column(Text)
     important_edge_color: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[str] = mapped_column(Text)
+
+
+class NodePosition(Base):
+    """A node's saved spot on the Investigation page (BD35). `node_id` is a saved document ID as
+    text or a placeholder ID, so it has no foreign key: placeholders aren't stored (B4). Rows for
+    nodes that no longer exist are ignored when read (8.4)."""
+
+    __tablename__ = "node_positions"
+
+    investigation_id: Mapped[int] = mapped_column(
+        ForeignKey("investigations.id", ondelete="CASCADE"), primary_key=True
+    )
+    node_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    x: Mapped[float] = mapped_column(Float)
+    y: Mapped[float] = mapped_column(Float)

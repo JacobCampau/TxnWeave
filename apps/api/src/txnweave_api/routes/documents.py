@@ -10,7 +10,7 @@ from fastapi import APIRouter, Body, Query, Response
 
 from txnweave_api.db.database import SessionDep
 from txnweave_api.schemas.common import DocumentStatus, DocumentType
-from txnweave_api.schemas.documents import DocumentIn, DocumentOut
+from txnweave_api.schemas.documents import DocumentIn, DocumentOut, ImportanceIn
 from txnweave_api.services import document_service
 
 router = APIRouter(prefix="/investigations/{investigation_id}/documents", tags=["documents"])
@@ -39,6 +39,12 @@ def create_document(investigation_id: int, body: Annotated[DocumentIn, Body()], 
 @router.put("/{doc_id}", response_model=DocumentOut)
 def update_document(investigation_id: int, doc_id: str, body: Annotated[DocumentIn, Body()], session: SessionDep):
     return document_service.update_document(session, investigation_id, doc_id, body)
+
+
+@router.patch("/{doc_id}", response_model=DocumentOut)
+def set_importance(investigation_id: int, doc_id: str, body: ImportanceIn, session: SessionDep):
+    """BD28: the Important toggle on the PropertyPanel."""
+    return document_service.set_importance(session, investigation_id, doc_id, body.important)
 
 
 @router.delete("/{doc_id}", status_code=204)

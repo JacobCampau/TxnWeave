@@ -30,12 +30,21 @@ export interface EdgeData {
     important: boolean;
 }
 
+// A saved spot in Cytoscape model coordinates (BD35).
+export interface Point {
+    x: number;
+    y: number;
+}
+
+// Node ID to position: the body of the layout requests (LayoutIn).
+export type Positions = Record<string, Point>;
+
 export interface GraphOut {
     investigation_id: number;
     generated_at: string;
     counts: { nodes: number; edges: number; incomplete_nodes: number };
     elements: {
-        nodes: { data: NodeData; classes: string }[];
+        nodes: { data: NodeData; classes: string; position?: Point }[]; // no position: never placed (4.5)
         edges: { data: EdgeData; classes: string }[];
     };
 }

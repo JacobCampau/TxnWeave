@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { formatMoney, toDisplayDate } from "../documents/fieldRules";
 import {
     DOCUMENT_TYPE_LABELS,
@@ -17,7 +17,44 @@ interface PropertyPanelProps {
     connected: ConnectedNode[];
     onSelect: (id: string) => void; // a connected node was clicked
     onEdit: (id: string) => void; // "Edit in Documents"
+    // Saves the Important flag (BD28). Resolves false when it failed (the caller shows the toast).
+    onToggleImportant: (id: string, important: boolean) => Promise<boolean>;
     onClose: () => void;
+}
+
+// The "Important" checkbox (D31, UI-26). It saves at once. While the request runs it shows the new
+// value and is disabled; on failure it goes back to the saved value. Incomplete nodes can't be
+// marked until their document is saved.
+function ImportantToggle({ doc, onToggle }: { doc: ListedDocument; onToggle: PropertyPanelProps["onToggleImportant"] }) {
+    const [saving, setSaving] = useState<boolean | null>(null); // the value being saved
+    const incomplete = doc.status === "incomplete";
+    const saved = doc.status === "complete" && doc.important;
+
+    async function toggle(important: boolean) {
+        setSaving(important);
+        await onToggle(doc.id, important);
+        setSaving(null); // the refetched document now holds the saved (or unchanged) value
+    }
+
+    return (
+        <div className="property-panel__important">
+            <label className="checkbox-field">
+                <input
+                    type="checkbox"
+                    checked={saving ?? saved}
+                    disabled={incomplete || saving !== null}
+                    aria-describedby={incomplete ? "panel-important-hint" : undefined}
+                    onChange={(event) => void toggle(event.target.checked)}
+                />
+                Important
+            </label>
+            {incomplete && (
+                <p id="panel-important-hint" className="form-field__hint">
+                    Save this document to mark it important
+                </p>
+            )}
+        </div>
+    );
 }
 
 const UNKNOWN = "Unknown";
@@ -82,7 +119,7 @@ function paymentText(payment: PrefillPayment): string {
 }
 
 // Read-only details of the clicked node (UI-6, D7), in a slate drawer on the right.
-export default function PropertyPanel({ doc, connected, onSelect, onEdit, onClose }: PropertyPanelProps) {
+export default function PropertyPanel({ doc, connected, onSelect, onEdit, onToggleImportant, onClose }: PropertyPanelProps) {
     // Esc closes the panel (UI-6, UI-19).
     useEffect(() => {
         function onKey(event: KeyboardEvent) {
@@ -160,6 +197,8 @@ export default function PropertyPanel({ doc, connected, onSelect, onEdit, onClos
                     ))}
                 </ul>
             )}
+
+            <ImportantToggle key={doc.id} doc={doc} onToggle={onToggleImportant} />
 
             <button type="button" className="button button--primary" onClick={() => onEdit(doc.id)}>
                 Edit in Documents

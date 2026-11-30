@@ -1,5 +1,5 @@
-import { useState, useRef } from "react";
-import { BrowserRouter, Route, Routes, useNavigate } from "react-router-dom";
+import { useEffect, useState, useRef } from "react";
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import TopBar, { type AutosaveState } from "./components/TopBar";
 import Footer from "./components/Footer";
 import ApiErrorBanner from "./components/ApiErrorBanner";
@@ -19,6 +19,7 @@ import {
     getInvestigation,
     renameInvestigation,
 } from "./api/investigationsApi";
+import { DEFAULT_LIST_VIEW, type ListView } from "./documents/documentSearch";
 import type { ListedDocument, NewDocument } from "./types/document";
 import type { Investigation } from "./types/investigation";
 
@@ -42,6 +43,7 @@ interface LeavingPrompt {
 // Nothing about it is kept in the browser (D34): every open and reload starts at StartDialog.
 function Shell() {
     const navigate = useNavigate();
+    const location = useLocation();
     const showToast = useToast();
     // null: no active investigation, so StartDialog is shown (UI-1).
     const [investigation, setInvestigation] = useState<Investigation | null>(null);
@@ -53,6 +55,15 @@ function Shell() {
     const [starting, setStarting] = useState(false); // StartDialog's New is in progress
     const [startError, setStartError] = useState<string | null>(null);
     const [leaving, setLeaving] = useState<LeavingPrompt | null>(null);
+    // True while the open Documents form, or the settings page's appearance, has unsaved edits
+    // (UI-14, UI-22). These are edits not yet sent
+    // to the server, unlike has_unsaved_changes, which means "not yet in a CSV file" (B16).
+    const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
+    // A tab the user clicked while edits were unsaved, waiting on "Discard changes?".
+    const [pendingPath, setPendingPath] = useState<string | null>(null);
+    // The Documents list's search, filters and sort (UI-28). Held here so they survive switching
+    // pages; reset when a different investigation becomes active. Never in the URL or storage.
+    const [listView, setListView] = useState<ListView>(DEFAULT_LIST_VIEW);
     // Where the current Load started (its errors go inline or to a toast, D35), and the
     // investigation it will replace (BD7).
     const loadSource = useRef<"start" | "topbar">("start");
@@ -70,6 +81,33 @@ function Shell() {
         },
     });
 
+    // ---- Leaving a page with unsaved edits (UI-14) ----
+
+    function canLeaveTo(path: string): boolean {
+        if (!hasUnsavedEdits || path === location.pathname) return true;
+        setPendingPath(path);
+        return false;
+    }
+
+    function discardAndLeave() {
+        if (pendingPath !== null) {
+            setHasUnsavedEdits(false);
+            navigate(pendingPath);
+        }
+        setPendingPath(null);
+    }
+
+    // Reloading or closing the tab gets the browser's own "Leave site?" question. Browsers
+    // show their own text; the page can't change it.
+    useEffect(() => {
+        if (!hasUnsavedEdits) return;
+        function warn(event: BeforeUnloadEvent) {
+            event.preventDefault();
+        }
+        window.addEventListener("beforeunload", warn);
+        return () => window.removeEventListener("beforeunload", warn);
+    }, [hasUnsavedEdits]);
+
     // ---- The active investigation ----
 
     async function loadDocuments(id: number) {
@@ -84,6 +122,7 @@ function Shell() {
     // New, Resume and Load all land on the Investigation page (D34).
     async function activate(next: Investigation) {
         setInvestigation(next);
+        setListView(DEFAULT_LIST_VIEW);
         setStartError(null);
         setAutosave("saved");
         navigate("/");
@@ -213,17 +252,32 @@ function Shell() {
                 onRename={rename}
                 onSave={() => investigation && void saveCsv(investigation)}
                 onLoad={() => void startLoad("topbar", investigation)}
+                canLeaveTo={canLeaveTo}
             />
             {listError && id !== null && <ApiErrorBanner message={listError} onRetry={() => void loadDocuments(id)} />}
             <main className="app-main">
                 {id !== null && (
                     <Routes>
-                        <Route path="/" element={<InvestigationPage investigationId={id} documents={documents} />} />
+                        <Route path="/" element={
+                                <InvestigationPage
+                                    investigationId={id}
+                                    investigationName={investigation?.name ?? null}
+                                    documents={documents}
+                                    onSetImportance={(docId, important) =>
+                                        write(id, () => documentsApi.setImportance(id, docId, important)).then(() => {})
+                                    }
+                                />
+                            }
+                        />
                         <Route
                             path="/documents"
                             element={
                                 <DocumentsPage
+                                    investigationId={id}
                                     documents={documents}
+                                    onUnsavedEditsChange={setHasUnsavedEdits}
+                                    listView={listView}
+                                    onListViewChange={setListView}
                                     onCreate={(doc: NewDocument) =>
                                         write(id, () => documentsApi.createDocument(id, doc)).then((saved) => saved.id)
                                     }
@@ -232,7 +286,7 @@ function Shell() {
                                 />
                             }
                         />
-                        <Route path="/settings" element={<SettingsPage investigationId={id} onDeleted={afterDelete} />} />
+                        <Route path="/settings" element={<SettingsPage investigationId={id} onDeleted={afterDelete} onUnsavedEditsChange={setHasUnsavedEdits} />} />
                     </Routes>
                 )}
             </main>
@@ -248,6 +302,14 @@ function Shell() {
                 />
             )}
             {csvLoad.elements}
+            <ConfirmDialog
+                open={pendingPath !== null}
+                title="Discard changes?"
+                message="This page has unsaved changes. They will be lost."
+                confirmLabel="Discard"
+                onConfirm={discardAndLeave}
+                onCancel={() => setPendingPath(null)}
+            />
             <ConfirmDialog
                 open={leaving !== null}
                 title="Save changes first?"

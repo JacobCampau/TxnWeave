@@ -5,7 +5,7 @@ Cytoscape nodes and edges (B12).
 database. `get_graph` is the thin wrapper the route calls.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -22,7 +22,8 @@ from txnweave_api.schemas.graph import (
     GraphOut,
     NodeData,
 )
-from txnweave_api.services import document_service
+from txnweave_api.schemas.layout import Position
+from txnweave_api.services import document_service, layout_service
 from txnweave_api.services.relationship_service import Link, Resolution, resolve
 
 # Cytoscape class names use dashes (graph-output.md "Classes").
@@ -142,10 +143,17 @@ def build_graph(
     saved: Sequence[AnyDocumentOut],
     resolution: Resolution,
     generated_at: datetime,
+    positions: Mapping[str, tuple[float, float]] | None = None,
 ) -> GraphOut:
-    """Pure. The same input always gives the same elements (3.12)."""
+    """Pure. The same input always gives the same elements (3.12). `positions` are the saved
+    spots (4.5): a node found there gets `position`; IDs that aren't nodes are ignored (8.4)."""
+    positions = positions or {}
     documents = sorted([*saved, *resolution.placeholders], key=document_service.document_order)
     nodes = [_node(doc) for doc in documents]
+    for node in nodes:
+        spot = positions.get(node.data.id)
+        if spot is not None:
+            node.position = Position(x=spot[0], y=spot[1])
     node_data = {node.data.id: node.data for node in nodes}
     edges = sorted((_edge(m, node_data) for m in _merge(resolution.links)), key=lambda edge: edge.data.id)
 
@@ -165,4 +173,5 @@ def get_graph(session: Session, investigation_id: int) -> GraphOut:
     """GET .../graph. 404 if the investigation doesn't exist; 200 with empty lists if it has
     no documents (4.2)."""
     saved = document_service.saved_documents(session, investigation_id)
-    return build_graph(investigation_id, saved, resolve(investigation_id, saved), datetime.now(timezone.utc))
+    positions = layout_service.get_positions(session, investigation_id)
+    return build_graph(investigation_id, saved, resolve(investigation_id, saved), datetime.now(timezone.utc), positions)

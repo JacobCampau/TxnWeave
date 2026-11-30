@@ -15,6 +15,7 @@ import {
 import type { OnlineOrderDoc, OnlineOrderPlaceholder } from "../../types/document";
 import FormShell from "./FormShell";
 import PaymentRows, { emptyPayment, paymentToDraft, validatePayments, type PaymentDraft } from "./PaymentRows";
+import ImportantField from "./ImportantField";
 import TextField from "./TextField";
 import { useDocumentForm, type DocumentFormProps, type ValidationResult } from "./useDocumentForm";
 
@@ -26,6 +27,7 @@ interface OnlineOrderDraft {
     customer_state: string;
     pickup_store_number: string;
     payments: PaymentDraft[];
+    important: boolean;
     notes: string;
 }
 
@@ -38,6 +40,7 @@ function emptyDraft(): OnlineOrderDraft {
         customer_state: "",
         pickup_store_number: "",
         payments: [emptyPayment()], // at least one payment is required
+        important: false,
         notes: "",
     };
 }
@@ -52,6 +55,7 @@ function toDraft(doc: OnlineOrderDoc): OnlineOrderDraft {
         customer_state: doc.customer_state ?? "",
         pickup_store_number: doc.pickup_store_number ?? "",
         payments: doc.payments.map(paymentToDraft),
+        important: doc.important,
         notes: doc.notes ?? "",
     };
 }
@@ -86,6 +90,7 @@ function validate(draft: OnlineOrderDraft): ValidationResult {
             customer_state: optional(draft.customer_state),
             pickup_store_number: optional(draft.pickup_store_number),
             payments,
+            important: draft.important,
             notes: optional(draft.notes),
         },
     };
@@ -113,7 +118,7 @@ export default function OnlineOrderForm({
                 id="order-number"
                 label="Online order number"
                 required
-                numeric
+                format="digits"
                 maxLength={8}
                 autoFocus
                 value={draft.order_number}
@@ -125,6 +130,7 @@ export default function OnlineOrderForm({
                 label="Placed date"
                 required
                 placeholder="MM-DD-YYYY"
+                format="date"
                 maxLength={10}
                 value={draft.placed_date}
                 onChange={(value) => setField("placed_date", value)}
@@ -135,7 +141,7 @@ export default function OnlineOrderForm({
                 label="Placed time"
                 required
                 placeholder="HHMM"
-                numeric
+                format="time"
                 maxLength={4}
                 value={draft.placed_time}
                 onChange={(value) => setField("placed_time", value)}
@@ -160,7 +166,7 @@ export default function OnlineOrderForm({
             <TextField
                 id="order-pickup-store"
                 label="Store number for pickup"
-                numeric
+                format="digits"
                 maxLength={3}
                 value={draft.pickup_store_number}
                 onChange={(value) => setField("pickup_store_number", value)}
@@ -171,6 +177,11 @@ export default function OnlineOrderForm({
                 onChange={(rows) => setField("payments", rows)}
                 errors={errors}
                 required
+            />
+            <ImportantField
+                checked={draft.important}
+                onChange={(value) => setField("important", value)}
+                disabled={prefill !== undefined}
             />
             <TextField
                 id="notes"

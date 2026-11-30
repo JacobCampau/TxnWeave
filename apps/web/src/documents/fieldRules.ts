@@ -58,6 +58,39 @@ export function checkTime(value: string, required: boolean): FieldError {
     return /^([01][0-9]|2[0-3])[0-5][0-9]$/.test(v) ? null : "Error: Use military time HHMM, for example 1805.";
 }
 
+// ---- Input filters (D17, D18) ----
+// TextField runs these as the user types, so a field can only ever hold characters of its
+// format. The check functions above still run on blur and on Save (UI-13).
+
+// Keeps only the digits.
+export function filterDigits(raw: string): string {
+    return raw.replace(/[^0-9]/g, "");
+}
+
+// Keeps only digits and adds the dashes of MM-DD-YYYY. A dash is only added once a digit
+// follows it, so Backspace can always delete one: "03" stays "03", "031" becomes "03-1".
+export function maskDate(raw: string): string {
+    const digits = filterDigits(raw).slice(0, 8);
+    let out = digits.slice(0, 2);
+    if (digits.length > 2) out += "-" + digits.slice(2, 4);
+    if (digits.length > 4) out += "-" + digits.slice(4);
+    return out;
+}
+
+// Military time has no colon. On blur, 1 to 3 digits are padded with leading zeros, so
+// "900" becomes "0900". Anything else is left for checkTime to judge.
+export function padTime(value: string): string {
+    const v = value.trim();
+    return /^[0-9]{1,3}$/.test(v) ? v.padStart(4, "0") : value;
+}
+
+// Keeps the characters a money value can have: digits, ".", "," and "$". A leading "-" is
+// kept only for signed amounts.
+export function filterMoney(raw: string, allowNegative: boolean): string {
+    const negative = allowNegative && raw.trimStart().startsWith("-");
+    return (negative ? "-" : "") + raw.replace(/[^0-9.,$]/g, "");
+}
+
 // "1805" -> "18:05", the format the backend stores (data-model Time24). Call only after
 // checkTime passed.
 export function toTime24(value: string): string {

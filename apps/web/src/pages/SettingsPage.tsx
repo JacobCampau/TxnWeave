@@ -14,6 +14,7 @@ interface SettingsPageProps {
     investigationId: number;
     // Called after the investigation is deleted. App picks the next investigation to work on.
     onDeleted: () => Promise<void>;
+    onUnsavedEditsChange: (dirty: boolean) => void; // so leaving the page asks first (UI-22, UI-14)
 }
 
 const UNEXPORTED_WARNING = "This investigation has changes that were never exported to CSV. They will be lost.";
@@ -25,7 +26,7 @@ function editable({ node_styles, important_edge_color }: InvestigationSettingsOu
 
 // Investigation settings page (route "/settings", D26): Appearance (D27, D28, UI-21 to UI-23)
 // and the Investigation section with Delete investigation (D29, UI-24).
-export default function SettingsPage({ investigationId, onDeleted }: SettingsPageProps) {
+export default function SettingsPage({ investigationId, onDeleted, onUnsavedEditsChange }: SettingsPageProps) {
     const navigate = useNavigate();
     const [investigation, setInvestigation] = useState<Investigation | null>(null);
     // The values last loaded from or saved to the backend, and the user's local edits (UI-22:
@@ -38,7 +39,6 @@ export default function SettingsPage({ investigationId, onDeleted }: SettingsPag
     const showToast = useToast();
     const [confirmingReset, setConfirmingReset] = useState(false);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
-    const [deleteError, setDeleteError] = useState<string | null>(null);
 
     // UI-21: load both, and show the error banner if either fails.
     async function load() {
@@ -59,6 +59,13 @@ export default function SettingsPage({ investigationId, onDeleted }: SettingsPag
     useEffect(() => {
         void load();
     }, [investigationId]);
+
+    // UI-22: appearance edits not yet saved. Leaving the page then asks "Discard changes?".
+    const isDirty = saved !== null && draft !== null && JSON.stringify(draft) !== JSON.stringify(editable(saved));
+    useEffect(() => {
+        onUnsavedEditsChange(isDirty);
+    }, [isDirty, onUnsavedEditsChange]);
+    useEffect(() => () => onUnsavedEditsChange(false), [onUnsavedEditsChange]);
 
     const clashes = draft ? findClashes(draft) : [];
     const saveDisabled = busy || clashes.length > 0;
@@ -107,15 +114,14 @@ export default function SettingsPage({ investigationId, onDeleted }: SettingsPag
         }
     }
 
-    // UI-24: on failure nothing changes and the error is shown; on success App starts the
+    // UI-24: on failure nothing changes and an error toast appears; on success App starts the
     // next investigation and we go to the Investigation page.
     async function deleteAndLeave() {
         setConfirmingDelete(false);
-        setDeleteError(null);
         try {
             await deleteInvestigation(investigationId);
         } catch (error) {
-            setDeleteError(errorMessage(error));
+            showToast(errorMessage(error), "error");
             return;
         }
         // Navigate first: onDeleted clears the active investigation, which unmounts this page.
@@ -175,11 +181,6 @@ export default function SettingsPage({ investigationId, onDeleted }: SettingsPag
                             <p>
                                 <strong>Name:</strong> {name}
                             </p>
-                            {deleteError && (
-                                <p className="form-error-summary" role="alert">
-                                    {deleteError}
-                                </p>
-                            )}
                             <button
                                 type="button"
                                 className="button button--destructive"

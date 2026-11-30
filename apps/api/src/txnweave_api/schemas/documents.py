@@ -121,6 +121,12 @@ class MiscIn(StrictIn):
 DocumentIn = Annotated[TransactionIn | GiftCardIn | OnlineOrderIn | MiscIn, Field(discriminator="type")]
 
 
+class ImportanceIn(StrictIn):
+    """BD28: the PATCH body. Only the flag; any other field is a 422."""
+
+    important: bool
+
+
 # ---- Responses ----
 
 

@@ -6,6 +6,7 @@ interface FormShellProps {
     formError: string | null; // an error from the server, such as a duplicate key
     saveDisabled: boolean; // no unsaved changes (UI-34), or a save is in progress
     onSave: () => void;
+    onFieldBlur: (id: string) => void; // validate the field the user just left (UI-13)
     onCancel: () => void;
     onDelete?: () => void; // only when editing a saved document
     children: ReactNode;
@@ -18,6 +19,7 @@ export default function FormShell({
     formError,
     saveDisabled,
     onSave,
+    onFieldBlur,
     onCancel,
     onDelete,
     children,
@@ -33,7 +35,14 @@ export default function FormShell({
 
     return (
         // noValidate: our own checks run instead of the browser's built-in popups.
-        <form className="document-form" onSubmit={handleSubmit} noValidate>
+        // React's onBlur bubbles, so this one handler sees every field the user leaves. The
+        // field's own onBlur (time padding) runs first.
+        <form
+            className="document-form"
+            onSubmit={handleSubmit}
+            onBlur={(event) => onFieldBlur(event.target.id)}
+            noValidate
+        >
             {errorCount > 0 && (
                 <div className="form-error-summary" role="alert">
                     Error: {errorCount === 1 ? "1 field needs" : `${errorCount} fields need`} fixing

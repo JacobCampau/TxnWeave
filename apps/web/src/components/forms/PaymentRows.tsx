@@ -104,7 +104,7 @@ export default function PaymentRows({ rows, onChange, errors, required }: Paymen
                                 id={`payment-${row.key}-card`}
                                 label="Gift card number"
                                 required
-                                numeric
+                                format="digits"
                                 maxLength={24}
                                 value={row.gift_card_number}
                                 onChange={(value) => updateRow(row.key, { gift_card_number: value })}
@@ -117,6 +117,7 @@ export default function PaymentRows({ rows, onChange, errors, required }: Paymen
                             label="Amount"
                             required
                             placeholder="$0.00"
+                            format="signed-money"
                             hint="Negative = returned to this tender"
                             value={row.amount}
                             onChange={(value) => updateRow(row.key, { amount: value })}

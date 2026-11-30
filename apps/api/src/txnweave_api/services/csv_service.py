@@ -416,7 +416,9 @@ def _read_documents(sections: dict[str, list[_Row]], report: _Report) -> list[Do
         for row in sections[section]:
             ref = row.cells.get("ref", "").strip()
             if ref and ref in by_ref:
-                report.error(section, row.number, "ref", "invalid_format", f"Duplicate ref {ref}; the first row with it was kept")
+                # Messages name rows, never the cell's text: a pasted card number would be echoed (B13).
+                first = by_ref[ref].row.number
+                report.error(section, row.number, "ref", "invalid_format", f"Same ref as row {first}; the first row with it was kept")
                 continue
             entry = _DocEntry(section, row, doc_type, ref)
             entries.append(entry)
@@ -430,7 +432,8 @@ def _read_documents(sections: dict[str, list[_Row]], report: _Report) -> list[Do
             parent = by_ref.get(parent_ref)
             fits = parent is not None and (parent.doc_type == "gift_card") == (section == "gift_card_history")
             if not fits:
-                report.error(section, row.number, "parent_ref", "unknown_parent_ref", f"No matching document row has ref {parent_ref or '(blank)'}")
+                message = "parent_ref is blank" if not parent_ref else "No matching document row has this parent_ref"
+                report.error(section, row.number, "parent_ref", "unknown_parent_ref", message)
                 continue
             try:
                 data = _child_input(section, row)
@@ -457,7 +460,7 @@ def _read_documents(sections: dict[str, list[_Row]], report: _Report) -> list[Do
         if document is None:
             child_section = "gift_card_history" if entry.doc_type == "gift_card" else "payments"
             for child in entry.children:
-                report.error(child_section, child.row.number, "parent_ref", "parent_skipped", f"Its document row {entry.ref} was skipped")
+                report.error(child_section, child.row.number, "parent_ref", "parent_skipped", f"Its document row {entry.row.number} was skipped")
         else:
             documents.append(document)
     return documents

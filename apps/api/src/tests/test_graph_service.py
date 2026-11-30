@@ -137,3 +137,26 @@ def test_edge_to_a_placeholder_is_never_important(client, investigation_id):
     add(client, investigation_id, transaction(card=CARD, important=True))
     (edge,) = graph(client, investigation_id)["elements"]["edges"]
     assert edge["data"]["important"] is False
+
+
+def test_build_graph_adds_saved_positions_and_ignores_stale_ones():
+    """Pure: no database (4.5, 8.4)."""
+    from datetime import datetime, timezone
+
+    from txnweave_api.schemas.documents import GiftCardOut
+    from txnweave_api.services.graph_service import build_graph
+    from txnweave_api.services.relationship_service import resolve
+
+    card = GiftCardOut.model_validate({
+        **gift_card(), "id": "1", "investigation_id": 1, "title": "Gift Card …0123", "status": "complete",
+        "important": False, "created_at": "2026-01-01T00:00:00+00:00", "updated_at": "2026-01-01T00:00:00+00:00",
+        "referenced_by": [],
+    })
+    resolution = resolve(1, [card])
+    placeholder = resolution.placeholders[0].id
+    out = build_graph(1, [card], resolution, datetime.now(timezone.utc), {"1": (5.0, 6.0), "ph-gift_card-000000000000": (1.0, 1.0)})
+    nodes = out.model_dump(mode="json")["elements"]["nodes"]
+    by_id = {node["data"]["id"]: node for node in nodes}
+    assert by_id["1"]["position"] == {"x": 5.0, "y": 6.0}
+    assert "position" not in by_id[placeholder]
+    assert len(nodes) == 2  # the stale ID made no node

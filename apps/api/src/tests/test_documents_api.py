@@ -26,6 +26,35 @@ def gift_card(number=CARD, history=()):
     }
 
 
+def online_order(number="88", payments=None, **extra):
+    return {
+        "type": "online_order",
+        "order_number": number,
+        "placed_date": "2026-03-10",
+        "placed_time": "21:15",
+        "customer_city": "Dayton",
+        "customer_state": "OH",
+        "pickup_store_number": "042",
+        "payments": payments if payments is not None else [{"type": "gift_card", "gift_card_number": CARD, "amount_cents": 4999}],
+        "notes": None,
+        **extra,
+    }
+
+
+def misc(payments=(), **extra):
+    return {
+        "type": "misc",
+        "name": "Suspicious call",
+        "date": "2026-03-12",
+        "time": "14:00",
+        "transaction_number": None,
+        "order_number": None,
+        "payments": list(payments),
+        "notes": None,
+        **extra,
+    }
+
+
 def docs_url(investigation_id):
     return f"/api/investigations/{investigation_id}/documents"
 
@@ -147,6 +176,61 @@ def test_gift_card_numbers_are_unique_and_the_message_hides_the_number(client, i
 def test_updating_a_document_onto_its_own_key_is_not_a_duplicate(client, investigation_id):
     doc = client.post(docs_url(investigation_id), json=transaction()).json()
     assert client.put(f"{docs_url(investigation_id)}/{doc['id']}", json=transaction(notes="x")).status_code == 200
+
+
+def test_online_order_end_to_end(client, investigation_id):
+    url = docs_url(investigation_id)
+    created = client.post(url, json=online_order())
+    assert created.status_code == 201
+    doc = created.json()
+    assert doc["type"] == "online_order" and doc["title"] == "Online Order 88"
+    assert doc["customer_state"] == "OH" and doc["payments"][0]["amount_cents"] == 4999
+    assert CARD not in doc["title"]
+
+    assert client.get(f"{url}/{doc['id']}").json()["placed_time"] == "21:15"
+    updated = client.put(f"{url}/{doc['id']}", json=online_order(customer_city=None, notes="Rush"))
+    assert updated.status_code == 200
+    assert updated.json()["customer_city"] is None and updated.json()["notes"] == "Rush"
+
+
+def test_online_order_numbers_are_unique(client, investigation_id):
+    url = docs_url(investigation_id)
+    first = client.post(url, json=online_order()).json()
+    again = client.post(url, json=online_order(placed_date="2026-03-11"))
+    assert again.status_code == 409
+    assert again.json()["detail"]["code"] == "duplicate_key"
+    assert again.json()["detail"]["existing_id"] == first["id"]
+    assert client.post(url, json=online_order(number="89")).status_code == 201
+    assert client.post(url, json=online_order(payments=[])).status_code == 422  # at least 1 payment
+
+
+def test_misc_accepts_zero_payments_and_repeated_names(client, investigation_id):
+    url = docs_url(investigation_id)
+    first = client.post(url, json=misc())
+    assert first.status_code == 201 and first.json()["payments"] == []
+    assert client.post(url, json=misc()).status_code == 201  # names are not unique (BD16)
+    paid = misc(payments=[{"type": "cash", "gift_card_number": None, "amount_cents": -500}], order_number="88")
+    assert client.post(url, json=paid).status_code == 201
+
+
+def test_importance_patch(client, investigation_id):
+    url = docs_url(investigation_id)
+    paid_by_card = [{"type": "gift_card", "gift_card_number": CARD, "amount_cents": 2500}]
+    doc = client.post(url, json=transaction(payments=paid_by_card)).json()  # also makes a card placeholder
+    client.get(f"/api/investigations/{investigation_id}/export.csv")  # clears has_unsaved_changes
+    assert doc["important"] is False
+
+    patched = client.patch(f"{url}/{doc['id']}", json={"important": True})
+    assert patched.status_code == 200 and patched.json()["important"] is True
+    assert client.get(f"{url}/{doc['id']}").json()["important"] is True
+    assert client.get(f"/api/investigations/{investigation_id}").json()["has_unsaved_changes"] is True
+
+    assert client.patch(f"{url}/{doc['id']}", json={"important": True, "notes": "x"}).status_code == 422
+    assert client.patch(f"{url}/{doc['id']}", json={}).status_code == 422
+    assert client.patch(f"{url}/999", json={"important": True}).status_code == 404
+    gift_card_placeholder = next(d for d in client.get(url).json() if d["status"] == "incomplete")
+    response = client.patch(f"{url}/{gift_card_placeholder['id']}", json={"important": True})
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "placeholder_not_editable"
 
 
 # ---- Validation ----

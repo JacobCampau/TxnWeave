@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Errors } from "../../documents/fieldRules";
 import type { NewDocument } from "../../types/document";
 
@@ -54,7 +54,41 @@ export function useDocumentForm<Draft>({
     const [formError, setFormError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
+    // The fields the user has left at least once. Their errors follow the draft from then on,
+    // so a message appears on blur and goes away as soon as the value is fixed (UI-13).
+    const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
+
     const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+
+    // `validate` may be a new function on every render, so it is read through a ref instead of
+    // being an effect dependency (that would re-run the effect on every render).
+    const validateRef = useRef(validate);
+    validateRef.current = validate;
+
+    // Re-check the touched fields whenever the draft changes. This runs after the change is
+    // applied, so a time padded on blur ("900" -> "0900") is checked with its padded value.
+    // Errors of untouched fields (from Save, or an incomplete node's start) are left alone.
+    useEffect(() => {
+        if (touched.size === 0) return;
+        const fresh = validateRef.current(draft).errors;
+        setErrors((prev) => {
+            const next = { ...prev };
+            let changed = false;
+            for (const id of touched) {
+                if (fresh[id] !== next[id]) {
+                    changed = true;
+                    if (fresh[id]) next[id] = fresh[id];
+                    else delete next[id];
+                }
+            }
+            return changed ? orderLike(fresh, next) : prev;
+        });
+    }, [draft, touched]);
+
+    function touchField(id: string) {
+        if (id === "" || touched.has(id)) return;
+        setTouched((prev) => new Set(prev).add(id));
+    }
 
     // Tell the page whenever the form becomes dirty or clean...
     useEffect(() => {
@@ -101,7 +135,21 @@ export function useDocumentForm<Draft>({
         formError,
         saveDisabled: saving || (!isDirty && !isPlaceholder),
         onSave: () => void save(),
+        onFieldBlur: touchField,
     };
 
     return { draft, setField, errors, shell };
+}
+
+// Puts the errors back in field order (the order `validate` reports them), so the summary and
+// "focus the first invalid field" still follow the form from top to bottom.
+function orderLike(fresh: Errors, errors: Errors): Errors {
+    const ordered: Errors = {};
+    for (const id of Object.keys(fresh)) {
+        if (errors[id]) ordered[id] = errors[id];
+    }
+    for (const [id, message] of Object.entries(errors)) {
+        if (!(id in ordered)) ordered[id] = message;
+    }
+    return ordered;
 }

@@ -1,15 +1,22 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { errorMessage } from "../api/client";
+import { getSettings } from "../api/settingsApi";
 import ConfirmDialog from "../components/ConfirmDialog";
 import DocumentList from "../components/DocumentList";
 import { useToast } from "../components/Toast";
 import NodeEditor, { type EditorTarget } from "../components/NodeEditor";
 import type { DocumentType, ListedDocument, NewDocument } from "../types/document";
+import { DEFAULT_SETTINGS, type InvestigationSettings } from "../types/settings";
+import type { ListView } from "../documents/documentSearch";
 
 // The three backend calls. Each one throws if the request fails.
 interface DocumentsPageProps {
+    investigationId: number;
     documents: ListedDocument[]; // saved documents and incomplete nodes, from the backend
+    onUnsavedEditsChange: (dirty: boolean) => void; // so the TopBar tabs can ask first (UI-14)
+    listView: ListView; // search, filters and sort (UI-28); App keeps it across page switches
+    onListViewChange: (view: ListView) => void;
     onCreate: (doc: NewDocument) => Promise<string>; // resolves to the new document's id
     onUpdate: (id: string, doc: NewDocument) => Promise<void>;
     onDelete: (id: string) => Promise<void>;
@@ -20,14 +27,40 @@ interface DocumentsPageProps {
 type Selection = { kind: "new"; type: DocumentType } | { kind: "open"; id: string } | null;
 
 // Documents page (route "/documents"): list on the left, form on the right (D12).
-export default function DocumentsPage({ documents, onCreate, onUpdate, onDelete }: DocumentsPageProps) {
+export default function DocumentsPage({
+    investigationId,
+    documents,
+    onUnsavedEditsChange,
+    listView,
+    onListViewChange,
+    onCreate,
+    onUpdate,
+    onDelete,
+}: DocumentsPageProps) {
     const showToast = useToast();
+    // The type icons in the list use the investigation's node styles (UI-11, UI-29). The
+    // defaults show until they load, and stay if loading fails: the icons are only a hint.
+    const [settings, setSettings] = useState<InvestigationSettings>(DEFAULT_SETTINGS);
+    useEffect(() => {
+        let current = true;
+        getSettings(investigationId)
+            .then((loaded) => current && setSettings(loaded))
+            .catch(() => {});
+        return () => {
+            current = false;
+        };
+    }, [investigationId]);
     const [selection, setSelection] = useState<Selection>(null);
     // Goes up every time the selection is applied. It's part of the form's key, so the form
     // starts fresh even when the same document or type is chosen again (after Discard).
     const [formVersion, setFormVersion] = useState(0);
     // True while the open form has unsaved changes. The form reports it (UI-14).
     const [isDirty, setIsDirty] = useState(false);
+    // Tell App, so leaving the page asks first (UI-14). Leaving the page clears it again.
+    useEffect(() => {
+        onUnsavedEditsChange(isDirty);
+    }, [isDirty, onUnsavedEditsChange]);
+    useEffect(() => () => onUnsavedEditsChange(false), [onUnsavedEditsChange]);
     // A selection waiting on the "Discard changes?" question. undefined = no question open.
     const [pending, setPending] = useState<Selection | undefined>(undefined);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -127,6 +160,9 @@ export default function DocumentsPage({ documents, onCreate, onUpdate, onDelete 
             <section className="documents-list" aria-label="Documents">
                 <DocumentList
                     documents={documents}
+                    settings={settings}
+                    view={listView}
+                    onViewChange={onListViewChange}
                     selectedId={target && target.kind !== "new" ? target.doc.id : null}
                     onSelect={(id) => requestSelection({ kind: "open", id })}
                     onNew={(type) => requestSelection({ kind: "new", type })}

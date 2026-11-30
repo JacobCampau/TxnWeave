@@ -7,9 +7,10 @@ it: nodes carry only the masked `display_key` (B13).
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
 from txnweave_api.schemas.common import DocumentStatus, DocumentType, MatchQuality
+from txnweave_api.schemas.layout import Position
 
 EdgeKind = Literal["activated", "used_in", "related"]  # BD6
 
@@ -42,6 +43,15 @@ class EdgeData(BaseModel):
 class CyNode(BaseModel):
     data: NodeData
     classes: str
+    position: Position | None = None  # 4.5: the saved spot, read natively by Cytoscape
+
+    @model_serializer(mode="wrap")
+    def _leave_out_missing_position(self, handler: SerializerFunctionWrapHandler) -> dict:
+        """A node with no saved position has no `position` key at all (4.5)."""
+        out = handler(self)
+        if out.get("position") is None:
+            out.pop("position", None)
+        return out
 
 
 class CyEdge(BaseModel):

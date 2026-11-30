@@ -17,6 +17,7 @@ import {
 import type { GiftCardDoc, GiftCardHistoryEntry, GiftCardPlaceholder } from "../../types/document";
 import FormShell from "./FormShell";
 import { newRowKey } from "./PaymentRows";
+import ImportantField from "./ImportantField";
 import TextField from "./TextField";
 import { useDocumentForm, type DocumentFormProps, type ValidationResult } from "./useDocumentForm";
 
@@ -39,6 +40,7 @@ interface GiftCardDraft {
     activation_store_number: string;
     activation_amount: string;
     history: HistoryDraft[];
+    important: boolean;
     notes: string;
 }
 
@@ -51,6 +53,7 @@ function emptyDraft(): GiftCardDraft {
         activation_store_number: "",
         activation_amount: "",
         history: [], // 0 or more rows
+        important: false,
         notes: "",
     };
 }
@@ -69,6 +72,7 @@ function toDraft(doc: GiftCardDoc): GiftCardDraft {
         activation_store_number: doc.activation.store_number ?? "",
         activation_amount: centsToText(doc.activation.amount_cents),
         history: doc.history.map(historyToDraft),
+        important: doc.important,
         notes: doc.notes ?? "",
     };
 }
@@ -139,6 +143,7 @@ function validate(draft: GiftCardDraft): ValidationResult {
                 amount_cents: optionalCents(draft.activation_amount),
             },
             history,
+            important: draft.important,
             notes: optional(draft.notes),
         },
     };
@@ -173,7 +178,7 @@ export default function GiftCardForm({
                 id="gc-number"
                 label="Gift card number"
                 required
-                numeric
+                format="digits"
                 maxLength={24}
                 autoFocus
                 value={draft.gift_card_number}
@@ -187,7 +192,7 @@ export default function GiftCardForm({
                     id="gc-act-txn"
                     label="Transaction number"
                     required
-                    numeric
+                    format="digits"
                     maxLength={8}
                     value={draft.activation_transaction_number}
                     onChange={(value) => setField("activation_transaction_number", value)}
@@ -198,6 +203,7 @@ export default function GiftCardForm({
                     label="Date"
                     required
                     placeholder="MM-DD-YYYY"
+                    format="date"
                     maxLength={10}
                     value={draft.activation_date}
                     onChange={(value) => setField("activation_date", value)}
@@ -208,7 +214,7 @@ export default function GiftCardForm({
                     label="Time"
                     required
                     placeholder="HHMM"
-                    numeric
+                    format="time"
                     maxLength={4}
                     value={draft.activation_time}
                     onChange={(value) => setField("activation_time", value)}
@@ -217,7 +223,7 @@ export default function GiftCardForm({
                 <TextField
                     id="gc-act-store"
                     label="Store number"
-                    numeric
+                    format="digits"
                     maxLength={3}
                     value={draft.activation_store_number}
                     onChange={(value) => setField("activation_store_number", value)}
@@ -227,6 +233,7 @@ export default function GiftCardForm({
                     id="gc-act-amount"
                     label="Amount"
                     placeholder="$0.00"
+                    format="money"
                     value={draft.activation_amount}
                     onChange={(value) => setField("activation_amount", value)}
                     error={errors["gc-act-amount"]}
@@ -243,7 +250,7 @@ export default function GiftCardForm({
                                 id={`${id}-txn`}
                                 label={`Entry ${index + 1} transaction number`}
                                 required
-                                numeric
+                                format="digits"
                                 maxLength={8}
                                 value={row.transaction_number}
                                 onChange={(value) => updateHistoryRow(row.key, { transaction_number: value })}
@@ -254,6 +261,7 @@ export default function GiftCardForm({
                                 label="Date"
                                 required
                                 placeholder="MM-DD-YYYY"
+                                format="date"
                                 maxLength={10}
                                 value={row.date}
                                 onChange={(value) => updateHistoryRow(row.key, { date: value })}
@@ -264,7 +272,7 @@ export default function GiftCardForm({
                                 label="Time"
                                 required
                                 placeholder="HHMM"
-                                numeric
+                                format="time"
                                 maxLength={4}
                                 value={row.time}
                                 onChange={(value) => updateHistoryRow(row.key, { time: value })}
@@ -273,7 +281,7 @@ export default function GiftCardForm({
                             <TextField
                                 id={`${id}-store`}
                                 label="Store number"
-                                numeric
+                                format="digits"
                                 maxLength={3}
                                 value={row.store_number}
                                 onChange={(value) => updateHistoryRow(row.key, { store_number: value })}
@@ -283,6 +291,7 @@ export default function GiftCardForm({
                                 id={`${id}-amount`}
                                 label="Amount"
                                 placeholder="$0.00"
+                                format="signed-money"
                                 hint="+ added to card, − spent from card"
                                 value={row.amount}
                                 onChange={(value) => updateHistoryRow(row.key, { amount: value })}
@@ -314,6 +323,13 @@ export default function GiftCardForm({
                     </button>
                 </div>
             </fieldset>
+
+            <ImportantField
+                checked={draft.important}
+                onChange={(value) => setField("important", value)}
+                disabled={prefill !== undefined}
+
+            />
 
             <TextField
                 id="notes"

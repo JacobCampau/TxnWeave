@@ -23,31 +23,48 @@ function starPoints(): [number, number][] {
     return points;
 }
 
+interface NodeShapeProps {
+    shape: NodeShape;
+    x: number; // top-left corner of the shape's square box
+    y: number;
+    size: number; // the box's width and height
+    fill: string;
+    stroke: string;
+    strokeWidth: number;
+    strokeDasharray?: string;
+    opacity?: number;
+}
+
+// One node shape inside an <svg>, filling a size × size box (inset by the stroke). NodePreview and
+// the graph legend (D37) both draw with it, so they always match.
+export function NodeShapeSvg({ shape, x, y, size, strokeWidth, ...paint }: NodeShapeProps) {
+    const inset = strokeWidth / 2 + 1; // keep the whole stroke inside the box
+    const inner = size - inset * 2;
+    const common = { strokeWidth, ...paint };
+    const polygon = POLYGONS[shape];
+
+    if (shape === "ellipse") {
+        return <ellipse cx={x + size / 2} cy={y + size / 2} rx={inner / 2} ry={inner / 2} {...common} />;
+    }
+    if (polygon) {
+        const points = polygon.map(([px, py]) => `${x + inset + px * inner},${y + inset + py * inner}`).join(" ");
+        return <polygon points={points} {...common} />;
+    }
+    const radius = shape === "round-rectangle" ? (6 * size) / SIZE : 0; // 6px at the default size
+    return <rect x={x + inset} y={y + inset} width={inner} height={inner} rx={radius} {...common} />;
+}
+
 interface NodePreviewProps {
     color: NodeColorToken;
     shape: NodeShape;
+    size?: number; // pixels; the settings page uses the default 32
 }
 
 // One shape-and-color chip, as the node will look on the graph (settings-page "Layout").
-export function NodePreview({ color, shape }: NodePreviewProps) {
-    const inner = SIZE - BORDER * 2; // keep the border inside the box
-    const common = { fill: palette[color], stroke: palette.ink, strokeWidth: BORDER };
-    const polygon = POLYGONS[shape];
-
-    let body;
-    if (shape === "ellipse") {
-        body = <ellipse cx={SIZE / 2} cy={SIZE / 2} rx={inner / 2} ry={inner / 2} {...common} />;
-    } else if (polygon) {
-        const points = polygon.map(([x, y]) => `${BORDER + x * inner},${BORDER + y * inner}`).join(" ");
-        body = <polygon points={points} {...common} />;
-    } else {
-        const radius = shape === "round-rectangle" ? 6 : 0;
-        body = <rect x={BORDER} y={BORDER} width={inner} height={inner} rx={radius} {...common} />;
-    }
-
+export function NodePreview({ color, shape, size = SIZE }: NodePreviewProps) {
     return (
-        <svg className="style-preview" width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true">
-            {body}
+        <svg className="style-preview" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+            <NodeShapeSvg shape={shape} x={0} y={0} size={size} fill={palette[color]} stroke={palette.ink} strokeWidth={BORDER} />
         </svg>
     );
 }

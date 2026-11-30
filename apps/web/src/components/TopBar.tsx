@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
 import { NavLink } from "react-router-dom";
 import type { Investigation } from "../types/investigation";
 import { localTime } from "./localTime";
@@ -14,13 +14,23 @@ interface TopBarProps {
     onRename: (name: string | null) => Promise<boolean>; // false: it failed (App shows the toast)
     onSave: () => void;
     onLoad: () => void;
+    // Asked before a tab opens its page. false: the page has unsaved edits, so App asks
+    // "Discard changes?" first and navigates itself on Discard (UI-14).
+    canLeaveTo: (path: string) => boolean;
 }
+
+// The three tabs (app-shell "Tabs", D26).
+const TABS = [
+    { path: "/", label: "Investigation" },
+    { path: "/documents", label: "Documents" },
+    { path: "/settings", label: "Settings" },
+];
 
 const NAME_LIMIT = 200;
 
 // Top bar (D6): wordmark, tabs, investigation name with inline Rename (D30), autosave status,
 // Load, Save, and the reserved user-menu slot.
-export default function TopBar({ investigation, autosave, busy, onRename, onSave, onLoad }: TopBarProps) {
+export default function TopBar({ investigation, autosave, busy, onRename, onSave, onLoad, canLeaveTo }: TopBarProps) {
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState("");
     const [tooLong, setTooLong] = useState(false);
@@ -64,15 +74,19 @@ export default function TopBar({ investigation, autosave, busy, onRename, onSave
             <span className="top-bar__wordmark">TxnWeave</span>
 
             <nav className="top-bar__tabs" aria-label="Pages">
-                <NavLink to="/" end className="top-bar__tab">
-                    Investigation
-                </NavLink>
-                <NavLink to="/documents" className="top-bar__tab">
-                    Documents
-                </NavLink>
-                <NavLink to="/settings" className="top-bar__tab">
-                    Settings
-                </NavLink>
+                {TABS.map((tab) => (
+                    <NavLink
+                        key={tab.path}
+                        to={tab.path}
+                        end
+                        className="top-bar__tab"
+                        onClick={(event: MouseEvent) => {
+                            if (!canLeaveTo(tab.path)) event.preventDefault();
+                        }}
+                    >
+                        {tab.label}
+                    </NavLink>
+                ))}
             </nav>
 
             <div className="top-bar__name">

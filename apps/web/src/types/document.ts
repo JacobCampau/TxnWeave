@@ -37,7 +37,7 @@ interface DocumentBase {
     status: "complete"; // saved documents are always complete; placeholders are "incomplete"
     title: string; // display title, built by the backend (BD24)
     notes: string | null;
-    important: boolean; // BD27; no UI for it yet (Wave 2)
+    important: boolean; // BD27: set on the form (D32) or the PropertyPanel (D31)
     referenced_by: DocumentRef[];
 }
 
@@ -102,8 +102,8 @@ export type TxnDocument = TransactionDoc | GiftCardDoc | OnlineOrderDoc | MiscDo
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 // A document as a form produces it: the body of POST / PUT (the backend's DocumentIn).
-// `important` is left out, so it defaults to false; the Wave 2 checkbox will send it.
-export type NewDocument = DistributiveOmit<TxnDocument, "id" | "title" | "status" | "important" | "referenced_by">;
+// It carries `important` (D32): a PUT without it would clear the flag set on the graph (D31).
+export type NewDocument = DistributiveOmit<TxnDocument, "id" | "title" | "status" | "referenced_by">;
 
 // ---- Incomplete nodes (placeholders) ----
 // Something other documents reference but that has no document yet (B4). The backend works

@@ -54,9 +54,10 @@ Web (`apps/web`, React 19 + Vite 6 + TypeScript):
 npm install
 npm run dev       # vite dev server on 0.0.0.0:5173
 npm run build     # tsc --noEmit && vite build
+npm test          # vitest run (apps/web/src/tests/)
 ```
 
-No test runner (pytest / vitest) or linter is configured yet, even though test files exist as placeholders (`apps/api/src/tests/`, `apps/web/src/tests/`). `.github/workflows/ci.yml` is empty.
+Backend tests: `pip install -e ".[dev]"`, then `pytest` from `apps/api` (tests in `apps/api/src/tests/`). Web tests: `npm test` from `apps/web` (vitest, pure modules only, no DOM). No linter is configured yet, and `.github/workflows/ci.yml` is empty.
 
 ## File structure
 

@@ -6,6 +6,7 @@ Every successful write commits straight away and updates the investigation's `up
 over the saved documents each time (B4).
 """
 
+import logging
 from collections.abc import Sequence
 from datetime import date, datetime, timezone
 
@@ -28,12 +29,15 @@ from txnweave_api.schemas.documents import (
     TransactionIn,
     TransactionOut,
 )
+from txnweave_api.services import layout_service
 from txnweave_api.services.errors import AppError, not_found
 from txnweave_api.services.keys import transaction_key
 from txnweave_api.services.relationship_service import resolve
 from txnweave_api.services.titles import gift_card_title, online_order_title, transaction_title
 
 DocumentIn = TransactionIn | GiftCardIn | OnlineOrderIn | MiscIn
+
+logger = logging.getLogger(__name__)
 
 TYPE_ORDER: list[DocumentType] = ["transaction", "gift_card", "online_order", "misc"]
 
@@ -349,13 +353,52 @@ def insert_document(session: Session, investigation: models.Investigation, data:
     return row
 
 
+# ---- Promotion keeps the position (BD37, node-positions.md 8.6) ----
+
+
+def _placeholder_ids(session: Session, investigation_id: int, doc_type: DocumentType) -> list[str]:
+    """The current placeholder IDs of one type, in graph order (3.12)."""
+    placeholders = resolve(investigation_id, saved_documents(session, investigation_id)).placeholders
+    return [p.id for p in sorted(placeholders, key=document_order) if p.type == doc_type]
+
+
+def _placeholders_before(session: Session, investigation_id: int, doc_type: DocumentType) -> list[str] | None:
+    """Step 1 of 8.6. None means "skip the carry-over" (Misc has no placeholders, or it failed)."""
+    if doc_type == "misc":
+        return None
+    try:
+        return _placeholder_ids(session, investigation_id, doc_type)
+    except Exception as error:  # the position step must never fail the document write
+        logger.warning("Position carry-over skipped: %s", type(error).__name__)
+        return None
+
+
+def _carry_over_position(session: Session, investigation_id: int, row: models.Document, before: list[str] | None) -> None:
+    """Steps 2 to 5 of 8.6, after the write and before its commit. Runs in a savepoint, so a
+    failure undoes only the position change. Only the error type is logged, never data (6.2)."""
+    if before is None:
+        return
+    try:
+        with session.begin_nested():
+            session.flush()  # the write must be visible to resolve()
+            after = set(_placeholder_ids(session, investigation_id, row.type))
+            gone = [placeholder_id for placeholder_id in before if placeholder_id not in after]
+            if gone:
+                layout_service.inherit_promoted_position(session, investigation_id, row.id, gone)
+    except Exception as error:
+        logger.warning("Position carry-over skipped: %s", type(error).__name__)
+
+
 def create_document(session: Session, investigation_id: int, data: DocumentIn) -> AnyDocumentOut:
     investigation = require_investigation(session, investigation_id)
     _check_unique(session, investigation_id, data, exclude_id=None)
+    before = _placeholders_before(session, investigation_id, data.type)
 
     now = now_iso()
     row = insert_document(session, investigation, data, now)
     investigation.updated_at = now
+    session.flush()  # gives the row its ID
+    _carry_over_position(session, investigation_id, row, before)
     session.commit()
     return get_document(session, investigation_id, str(row.id))
 
@@ -366,9 +409,22 @@ def update_document(session: Session, investigation_id: int, doc_id: str, data: 
     if data.type != row.type:
         raise AppError(422, "type_change_not_allowed", "A document's type can't be changed.")
     _check_unique(session, investigation_id, data, exclude_id=row.id)
+    before = _placeholders_before(session, investigation_id, data.type)
 
     now = now_iso()
     _apply_fields(row, data)
+    row.updated_at = now
+    row.investigation.updated_at = now
+    _carry_over_position(session, investigation_id, row, before)
+    session.commit()
+    return get_document(session, investigation_id, doc_id)
+
+
+def set_importance(session: Session, investigation_id: int, doc_id: str, important: bool) -> AnyDocumentOut:
+    """BD28: sets only the flag. It is a document write (2.11), so `updated_at` moves too."""
+    row = _saved_row(session, investigation_id, doc_id)  # 409 on a placeholder, 404 if missing
+    now = now_iso()
+    row.important = important
     row.updated_at = now
     row.investigation.updated_at = now
     session.commit()
@@ -380,5 +436,6 @@ def delete_document(session: Session, investigation_id: int, doc_id: str) -> Non
     placeholder, or an ambiguous set."""
     row = _saved_row(session, investigation_id, doc_id)
     row.investigation.updated_at = now_iso()
+    layout_service.delete_position(session, investigation_id, str(row.id))  # 8.5
     session.delete(row)
     session.commit()

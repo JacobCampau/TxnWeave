@@ -20,3 +20,8 @@ export function updateDocument(investigationId: number, id: string, doc: NewDocu
 export function deleteDocument(investigationId: number, id: string): Promise<void> {
     return request(`${base(investigationId)}/${id}`, { method: "DELETE" });
 }
+
+// BD28: sets only the Important flag (the PropertyPanel checkbox, D31).
+export function setImportance(investigationId: number, id: string, important: boolean): Promise<TxnDocument> {
+    return request(`${base(investigationId)}/${id}`, { method: "PATCH", body: JSON.stringify({ important }) });
+}

@@ -90,7 +90,7 @@ export function buildStylesheet(settings: InvestigationSettings): StylesheetJson
 
 // cose's defaults are tuned for tiny unlabeled nodes and clump ours together, so edges are
 // longer and nodes push each other apart harder.
-const coseOptions: CoseLayoutOptions = {
+export const coseOptions: CoseLayoutOptions = {
     name: "cose",
     animate: false,
     fit: false, // runLayout fits the view itself, so it can limit the zoom
@@ -119,12 +119,49 @@ function seedPositions(cy: Core) {
     });
 }
 
-// Lays the graph out and fits it in view. The same graph always gets the same layout.
-export function runLayout(cy: Core) {
+// Runs cose on the whole graph from where the nodes are now, and resolves once it has stopped.
+export function runCose(cy: Core, options: Partial<CoseLayoutOptions> = {}): Promise<void> {
+    return new Promise((resolve) => {
+        const layout = cy.layout({ ...coseOptions, ...options });
+        layout.one("layoutstop", () => resolve());
+        layout.run();
+    });
+}
+
+// The full automatic layout (D8), fitted in view. The same graph always gets the same layout,
+// so a first open and Re-layout give the same arrangement (UI-37).
+export async function runLayout(cy: Core): Promise<void> {
     seedPositions(cy);
-    const layout = cy.layout(coseOptions);
-    layout.one("layoutstop", () => fitView(cy));
-    layout.run();
+    await runCose(cy);
+    fitView(cy);
+}
+
+// The export preview (D36): the same layout, shaped to an aspect ratio (width / height). The
+// nodes start on an ellipse of that shape, and after cose the short side is stretched until
+// the arrangement has the ratio, so it fills a 16:9 or 9:16 image. cose itself has no way to
+// keep nodes inside a box. Stretching only ever pulls nodes apart, so no new overlaps appear.
+export async function runLayoutForAspect(cy: Core, aspect: number): Promise<void> {
+    const nodes = cy.nodes();
+    const radius = 40 * nodes.length;
+    nodes.forEach((node, i) => {
+        const angle = (2 * Math.PI * i) / nodes.length;
+        node.position({ x: radius * Math.sqrt(aspect) * Math.cos(angle), y: (radius / Math.sqrt(aspect)) * Math.sin(angle) });
+    });
+    await runCose(cy);
+
+    const box = nodes.boundingBox({ includeLabels: false });
+    if (box.w > 0 && box.h > 0) {
+        const current = box.w / box.h;
+        const scaleX = current < aspect ? aspect / current : 1;
+        const scaleY = current > aspect ? current / aspect : 1;
+        const cx = (box.x1 + box.x2) / 2;
+        const cy0 = (box.y1 + box.y2) / 2;
+        nodes.positions((node) => {
+            const p = node.position();
+            return { x: cx + (p.x - cx) * scaleX, y: cy0 + (p.y - cy0) * scaleY };
+        });
+    }
+    cy.fit(undefined, FIT_PADDING);
 }
 
 // Fits every node in view, but never zooms a small graph past 100% (toolbar "Fit", UI-7).

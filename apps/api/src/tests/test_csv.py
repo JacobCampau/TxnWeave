@@ -114,6 +114,35 @@ def test_round_trip_keeps_documents_importance_and_settings(client, investigatio
     assert after_settings["important_edge_color"] == "crimson"
 
 
+def test_round_trip_keeps_online_orders_and_misc(client, investigation_id):
+    iid = investigation_id
+    add(client, iid, {
+        "type": "online_order", "order_number": "88", "placed_date": "2026-03-10", "placed_time": "21:15",
+        "customer_city": "Dayton", "customer_state": "OH", "pickup_store_number": "042", "notes": "Rush",
+        "payments": [
+            {"type": "gift_card", "gift_card_number": CARD, "amount_cents": 4999},
+            {"type": "credit_card", "gift_card_number": None, "amount_cents": -100},
+        ],
+    })
+    add(client, iid, {
+        "type": "misc", "name": "Suspicious call", "date": "2026-03-12", "time": "14:00",
+        "transaction_number": "00482913", "order_number": "88",
+        "payments": [{"type": "cash", "gift_card_number": None, "amount_cents": 2000}],
+    })
+    add(client, iid, {"type": "misc", "name": "Walk-in", "date": "2026-03-13", "time": "08:00", "payments": []})
+
+    loaded = load(client, export(client, iid), dry_run=False)
+    assert loaded.status_code == 201 and loaded.json()["report"]["problems"] == []
+    new = loaded.json()["investigation"]["id"]
+
+    def strip(doc):
+        return {k: v for k, v in doc.items() if k not in {"id", "investigation_id", "created_at", "updated_at", "referenced_by"}}
+
+    before = [strip(d) for d in client.get(f"/api/investigations/{iid}/documents").json()]
+    after = [strip(d) for d in client.get(f"/api/investigations/{new}/documents").json()]
+    assert after == before  # includes the placeholders the Misc references resolve to
+
+
 def test_file_without_marker_is_rejected_for_both_modes(client):
     for text in ["", "ref,transaction_number\nT1,123\n", "TXNWEAVE_SAVE,format_version,2\n"]:
         for dry_run in (True, False):

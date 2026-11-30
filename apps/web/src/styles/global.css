@@ -430,6 +430,20 @@ body {
     color: var(--text-on-light);
 }
 
+/* "Important" badge: ink, white text, 1px mist border so it shows on slate and ink items (D32) */
+.badge--important {
+    background: var(--color-ink);
+    color: var(--text-on-dark);
+    border: 1px solid var(--color-mist);
+}
+
+/* A checkbox with its label on the same line (the form's Important field) */
+.checkbox-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
 /* The note above an incomplete node's form */
 .placeholder-note {
     max-width: 720px;
@@ -451,6 +465,48 @@ body {
 .document-list__type,
 .document-list__date {
     font-size: 13px;
+}
+
+/* The type icon (UI-11) sits on the type line, before the label */
+.document-list__type {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Type filters, "Incomplete only" and the sort (D13) */
+.document-list__controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 14px;
+}
+
+.document-list__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+.document-list__filters legend {
+    padding: 0;
+    margin-bottom: 4px;
+    font-weight: 700;
+}
+
+.document-list__filters label,
+.document-list__sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.document-list__sort select {
+    font: inherit;
 }
 
 .document-list__title {
@@ -729,4 +785,47 @@ body {
     max-height: 320px;
     overflow-y: auto;
     padding-left: 18px;
+}
+
+/* "No documents match" with its "Clear search and filters" button (UI-28) */
+.document-list__no-match {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+/* The PropertyPanel's Important checkbox (D31) */
+.property-panel__important {
+    margin: 12px 0;
+}
+
+/* The legend overlay, bottom-left on the canvas (D37). The PropertyPanel is on the right. */
+.graph-legend-overlay {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    pointer-events: none; /* never blocks dragging or clicking the graph */
+}
+
+.graph-legend {
+    display: block;
+}
+
+/* ExportDialog is not modal, so the graph behind it stays visible while it re-arranges (D36).
+   It sits in the top-right corner, below the toolbar. */
+.export-dialog {
+    position: fixed;
+    inset: 120px 24px auto auto;
+    margin: 0;
+    z-index: 10;
+}
+
+.export-dialog__orientation {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 0 12px;
+    border: none;
+    padding: 0;
 }

@@ -45,7 +45,10 @@ export function toElements(graph: GraphOut): ElementDefinition[] {
         if (data.status === "incomplete") {
             label += " (incomplete)";
         }
-        return { group: "nodes", data: { ...data, label }, classes: node.classes };
+        // A saved position goes on the element itself, where Cytoscape reads it (4.5, UI-38).
+        const element: ElementDefinition = { group: "nodes", data: { ...data, label }, classes: node.classes };
+        if (node.position) element.position = { ...node.position };
+        return element;
     });
 
     const edgeElements = edges.map(
