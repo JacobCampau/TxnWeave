@@ -1,17 +1,19 @@
-import type { ListedDocument } from "../types/document";
+import { activationRow, type ListedDocument } from "../types/document";
 
-// The document's main date as ISO, for the list (UI-28): Transaction date, Gift Card activation
-// date, Online Order placed date, or Misc date. null when an incomplete node doesn't know it
-// (only incomplete Transactions can know a date).
+// The document's main date as ISO, for the list: Transaction date, the date of the Gift
+// Card's Activation history row, Online Order placed date, or Misc date. null when an
+// incomplete node doesn't know it (an incomplete Gift Card has no Activation row).
 export function documentDate(doc: ListedDocument): string | null {
     if (doc.status === "incomplete") {
-        return doc.type === "transaction" ? doc.date : null;
+        if (doc.type === "transaction") return doc.date;
+        if (doc.type === "online_order") return doc.placed_date;
+        return null;
     }
     switch (doc.type) {
         case "transaction":
             return doc.date;
         case "gift_card":
-            return doc.activation.date;
+            return activationRow(doc)?.date ?? null;
         case "online_order":
             return doc.placed_date;
         case "misc":

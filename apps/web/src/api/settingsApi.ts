@@ -1,7 +1,7 @@
 import type { InvestigationSettings, InvestigationSettingsOut } from "../types/settings";
 import { request } from "./client";
 
-// Investigation settings endpoints (BD31).
+// Investigation settings endpoints.
 function settingsPath(investigationId: number): string {
     return `/investigations/${investigationId}/settings`;
 }
@@ -11,7 +11,7 @@ export function getSettings(investigationId: number): Promise<InvestigationSetti
     return request(settingsPath(investigationId));
 }
 
-// A full replacement. 422 "indistinct_styles" if two types look the same (BD29).
+// A full replacement. 422 "indistinct_styles" if two types look the same.
 export function saveSettings(investigationId: number, settings: InvestigationSettings): Promise<InvestigationSettingsOut> {
     return request(settingsPath(investigationId), { method: "PUT", body: JSON.stringify(settings) });
 }

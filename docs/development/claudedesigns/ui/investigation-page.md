@@ -1,6 +1,6 @@
 # UI: Investigation Page (graph)
 
-- **Status:** Agreed (from `page-and-ui-layout.md` v2). Updated 2026-11-17 (user decisions): D9 styles become per-investigation defaults (D27); importance styles and the PropertyPanel toggle (D31, UI-26); styles taken from settings (UI-29); updated non-goals. Updated 2026-11-23 (user decisions) to follow `docs/development/drawioactivitydiagrams/Investigation.drawio`: live export orientation preview (D36, UI-32) and the legend toggle (D37, UI-33). Updated 2026-11-24 (user decisions): node positions are saved (D8 amended, D38, UI-36 to UI-38); the export preview always restores the saved positions (D36, UI-32); the layout is deterministic (UI-32 wording).
+- **Status:** Agreed (from `page-and-ui-layout.md` v2). Updated 2026-11-17 (user decisions): D9 styles become per-investigation defaults (D27); importance styles and the PropertyPanel toggle (D31, UI-26); styles taken from settings (UI-29); updated non-goals. Updated 2026-11-23 (user decisions) to follow `docs/development/drawioactivitydiagrams/Investigation.drawio`: live export orientation preview (D36, UI-32) and the legend toggle (D37, UI-33). Updated 2026-11-24 (user decisions): node positions are saved (D8 amended, D38, UI-36 to UI-38); the export preview always restores the saved positions (D36, UI-32); the layout is deterministic (UI-32 wording). Updated 2026-12-09 (user decisions, found in testing): the PropertyPanel shows a Gift Card's typed history rows and marks the Activation row (UI-6, BD38, BD39).
 - **Scope:** The Investigation page at `/`: the read-only Cytoscape graph on the mist canvas, node shapes, fills, labels and the incomplete style, edge styles and labels, the automatic layout, saved node positions and new-node placement, the empty and loading states, the toolbar (fit, zoom, re-layout, edge labels, Export PNG, legend), the PropertyPanel, and landscape/portrait PNG export.
 - **Master plan:** [../master-plan.md](../master-plan.md) (B13 card masking)
 - **Related:** [color-system.md](color-system.md) (palette tokens), [../backend/graph-output.md](../backend/graph-output.md) (`GraphOut`, classes, frontend vs backend split), [../backend/node-positions.md](../backend/node-positions.md) (BD35 to BD37, layout endpoints), [documents-page.md](documents-page.md) ("Edit in Documents" target), [app-shell.md](app-shell.md)
@@ -51,6 +51,7 @@ The table below gives the **default** shape and fill for each type (D9). Each in
 - **UI-6.** Clicking a node opens the PropertyPanel, which shows:
   - the node type
   - all fields, including the full gift card number
+  - for a Gift Card, its history rows in saved order, each with its type (Transaction or Online order), number, date, time, store (either row type, when given) and amount; the row marked `activation` is labeled "Activation" (BD38, BD39). There is no separate activation section
   - notes
   - connected nodes (clicking one selects it)
   - the "Important" checkbox (D31, UI-26)

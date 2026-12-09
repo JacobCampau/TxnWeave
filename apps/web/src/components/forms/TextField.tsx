@@ -1,6 +1,40 @@
+import { filterDigits, filterMoney, maskDate, padTime } from "../../documents/fieldRules";
+
+// What a field accepts as the user types. Other characters are dropped before they reach the form.
+//  - digits: ID and number fields
+//  - date: MM-DD-YYYY, the dashes are added automatically
+//  - time: military time HHMM, no colon; 1 to 3 digits are padded with zeros on blur
+//  - money / signed-money: digits, ".", "," and "$"; signed-money also allows a leading "-"
+export type FieldFormat = "digits" | "date" | "time" | "money" | "signed-money";
+
+function applyFormat(format: FieldFormat | undefined, raw: string): string {
+    switch (format) {
+        case "digits":
+        case "time":
+            return filterDigits(raw);
+        case "date":
+            return maskDate(raw);
+        case "money":
+            return filterMoney(raw, false);
+        case "signed-money":
+            return filterMoney(raw, true);
+        default:
+            return raw;
+    }
+}
+
+// The touch keypad for each format. Signed money gets the full keyboard, because the
+// number keypads on phones have no minus key.
+function inputModeFor(format: FieldFormat | undefined) {
+    if (format === "digits" || format === "time" || format === "date") return "numeric";
+    if (format === "money") return "decimal";
+    return undefined;
+}
+
 // One labelled text input (or textarea) with its hint and error message.
-// Required fields show "*" (documents-page.md). An input in error gets the error style
+// Required fields show "*". An input in error gets the error style
 // and is linked to its message with aria-describedby (color-system: "Input in error").
+// Validation on blur is handled by FormShell for every field at once.
 interface TextFieldProps {
     id: string;
     label: string;
@@ -10,7 +44,7 @@ interface TextFieldProps {
     hint?: string;
     required?: boolean;
     maxLength?: number;
-    numeric?: boolean; // shows the number keypad on touch devices
+    format?: FieldFormat;
     placeholder?: string;
     multiline?: boolean;
     autoFocus?: boolean;
@@ -25,7 +59,7 @@ export default function TextField({
     hint,
     required = false,
     maxLength,
-    numeric = false,
+    format,
     placeholder,
     multiline = false,
     autoFocus = false,
@@ -46,6 +80,14 @@ export default function TextField({
         className: error ? "form-field__input form-field__input--error" : "form-field__input",
     };
 
+    // "900" -> "0900". This runs before FormShell's blur check, so the padded value is checked.
+    function handleBlur() {
+        if (format === "time") {
+            const padded = padTime(value);
+            if (padded !== value) onChange(padded);
+        }
+    }
+
     return (
         <div className="form-field">
             <label htmlFor={id}>
@@ -60,8 +102,9 @@ export default function TextField({
                     {...shared}
                     type="text"
                     autoComplete="off"
-                    inputMode={numeric ? "numeric" : undefined}
-                    onChange={(event) => onChange(event.target.value)}
+                    inputMode={inputModeFor(format)}
+                    onChange={(event) => onChange(applyFormat(format, event.target.value))}
+                    onBlur={handleBlur}
                 />
             )}
 

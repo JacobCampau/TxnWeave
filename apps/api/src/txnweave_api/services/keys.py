@@ -1,7 +1,4 @@
-"""Transaction keys and reference matching (data-model B14/BD1, relationship-resolution 3.3).
-
-Small and pure, with its own tests.
-"""
+"""Transaction keys and reference matching."""
 
 from dataclasses import dataclass
 from datetime import date
@@ -16,14 +13,14 @@ class HasTransactionKey(Protocol):
 
 
 def transaction_key(doc: HasTransactionKey) -> tuple[str, str, str, str]:
-    """A saved Transaction's identity, used for uniqueness. A blank register counts as "" (BD1)."""
+    """A saved Transaction's identity, used for uniqueness. A blank register counts as ""."""
     assert doc.transaction_number is not None and doc.date is not None and doc.store_number is not None
     return (doc.transaction_number, doc.date.isoformat(), doc.store_number, doc.register_number or "")
 
 
 @dataclass(frozen=True)
 class TxnRef:
-    """The parts of a Transaction a reference knows. None means "not known": a wildcard (BD2).
+    """The parts of a Transaction a reference knows. None means "not known": a wildcard.
 
     No reference ever knows a register number, so the register never affects matching.
     """

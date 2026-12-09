@@ -11,8 +11,8 @@ import {
 } from "../types/settings";
 import { EdgePreview, NodePreview, Swatch } from "./StylePreview";
 
-// Groups of document types that share a color and shape (D27: not allowed). Only groups of
-// two or more are returned. The backend runs the same check (BD29).
+// Groups of document types that share a color and shape (not allowed). Only groups of
+// two or more are returned. The backend runs the same check.
 export function findClashes(settings: InvestigationSettings): DocumentType[][] {
     const byStyle = new Map<string, DocumentType[]>();
     for (const type of DOCUMENT_TYPES) {
@@ -23,7 +23,7 @@ export function findClashes(settings: InvestigationSettings): DocumentType[][] {
     return [...byStyle.values()].filter((group) => group.length > 1);
 }
 
-// "Error: Transaction and Misc look the same. ..." (UI-22). Three or more are joined with commas.
+// "Error: Transaction and Misc look the same. ...". Three or more are joined with commas.
 export function clashMessage(group: DocumentType[]): string {
     const names = group.map((type) => DOCUMENT_TYPE_LABELS[type]);
     const joined = names.length === 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -36,7 +36,7 @@ interface AppearanceTableProps {
     clashes: DocumentType[][];
 }
 
-// One row per document type plus "Important connections" (settings-page "Layout").
+// One row per document type plus "Important connections".
 // The Save and Reset buttons live on SettingsPage, which owns the requests.
 export default function AppearanceTable({ value, onChange, clashes }: AppearanceTableProps) {
     function setStyle(type: DocumentType, change: Partial<TypeStyle>) {

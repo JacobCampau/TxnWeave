@@ -1,12 +1,11 @@
-"""ORM classes, one per table (persistence.md "Tables", B10).
+"""ORM classes, one per table.
 
-A shared `documents` table, one detail table per document type keyed by `document_id`, and
-the child tables `payments` and `gift_card_history_entries`. Dates are ISO text
-("YYYY-MM-DD"), times "HH:MM", timestamps ISO 8601 UTC text, amounts integer cents.
-Blank optional values are NULL. Placeholders (incomplete nodes) are never stored (B4).
+A shared `documents` table. Dates are ISO text ("YYYY-MM-DD"), times "HH:MM",
+timestamps ISO 8601 UTC text, amounts integer cents. Blank optional values are NULL.
+Placeholders (incomplete nodes) are never stored.
 """
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Text, text
+from sqlalchemy import CheckConstraint, Float, ForeignKey, Index, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 AMOUNT_RANGE = "BETWEEN -9999999 AND 9999999"
@@ -42,7 +41,7 @@ class Document(Base):
     investigation_id: Mapped[int] = mapped_column(ForeignKey("investigations.id", ondelete="CASCADE"))
     type: Mapped[str] = mapped_column(Text)
     notes: Mapped[str | None] = mapped_column(Text)
-    # Added now so the table never changes later; set through the UI in Wave 2 (BD27).
+    # Added now so the table never changes later; set through the UI in Wave 2.
     important: Mapped[bool] = mapped_column(default=False, server_default=text("0"))
     created_at: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[str] = mapped_column(Text)
@@ -72,42 +71,48 @@ class TransactionDetails(Base):
     transaction_number: Mapped[str] = mapped_column(Text)
     date: Mapped[str] = mapped_column(Text)
     time: Mapped[str] = mapped_column(Text)
-    store_number: Mapped[str] = mapped_column(Text)  # required on Transactions (BD26)
+    store_number: Mapped[str] = mapped_column(Text)  # required on Transactions
     register_number: Mapped[str | None] = mapped_column(Text)
 
 
 class GiftCardDetails(Base):
     __tablename__ = "gift_cards"
-    __table_args__ = (
-        CheckConstraint("activation_amount_cents BETWEEN 0 AND 9999999", name="ck_gift_cards_activation_amount"),
-        Index("ix_gift_cards_number", "gift_card_number"),
-        Index("ix_gift_cards_activation_txn", "activation_transaction_number"),
-    )
+    __table_args__ = (Index("ix_gift_cards_number", "gift_card_number"),)
 
     document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True)
     gift_card_number: Mapped[str] = mapped_column(Text)
-    activation_transaction_number: Mapped[str] = mapped_column(Text)
-    activation_date: Mapped[str] = mapped_column(Text)
-    activation_time: Mapped[str] = mapped_column(Text)
-    activation_store_number: Mapped[str | None] = mapped_column(Text)
-    activation_amount_cents: Mapped[int | None]
 
 
 class GiftCardHistoryEntry(Base):
+    """One history row: a Transaction or an Online Order. For an order row, `date` and `time`
+    hold the placed date and time. "Exactly one activation row per card" and "the activation
+    amount isn't negative" are checked by the Pydantic models, not here."""
+
     __tablename__ = "gift_card_history_entries"
     __table_args__ = (
+        CheckConstraint("type IN ('transaction','online_order')", name="ck_history_type"),
+        CheckConstraint(
+            "(type = 'transaction' AND transaction_number IS NOT NULL AND order_number IS NULL)"
+            " OR (type = 'online_order' AND order_number IS NOT NULL AND transaction_number IS NULL)",
+            name="ck_history_number_matches_type",
+        ),
         CheckConstraint(f"amount_cents {AMOUNT_RANGE}", name="ck_history_amount"),
+        CheckConstraint("is_activation IN (0,1)", name="ck_history_is_activation"),
         Index("ix_history_transaction_number", "transaction_number"),
+        Index("ix_history_order_number", "order_number"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     gift_card_document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
     position: Mapped[int]
-    transaction_number: Mapped[str] = mapped_column(Text)
+    type: Mapped[str] = mapped_column(Text)
+    transaction_number: Mapped[str | None] = mapped_column(Text)
+    order_number: Mapped[str | None] = mapped_column(Text)
     date: Mapped[str] = mapped_column(Text)
     time: Mapped[str] = mapped_column(Text)
-    store_number: Mapped[str | None] = mapped_column(Text)
-    amount_cents: Mapped[int | None]  # card view (BD25)
+    store_number: Mapped[str | None] = mapped_column(Text)  # either row type
+    amount_cents: Mapped[int | None]  # card view
+    is_activation: Mapped[bool] = mapped_column(default=False, server_default=text("0"))
 
 
 class OnlineOrderDetails(Base):
@@ -153,7 +158,7 @@ class Payment(Base):
     position: Mapped[int]
     type: Mapped[str] = mapped_column(Text)
     gift_card_number: Mapped[str | None] = mapped_column(Text)
-    amount_cents: Mapped[int]  # transaction view (BD25)
+    amount_cents: Mapped[int]  # transaction view
 
 
 NODE_COLORS = "('ink','slate','mist','rose','crimson')"
@@ -162,7 +167,7 @@ NODE_SHAPES = "('ellipse','rectangle','round-rectangle','triangle','diamond','he
 
 class InvestigationSettings(Base):
     """One row per investigation, only after the first settings save. No row means the
-    defaults, and Reset deletes the row (BD30). Colors are palette token names (BD29)."""
+    defaults, and Reset deletes the row. Colors are palette token names."""
 
     __tablename__ = "investigation_settings"
     __table_args__ = (
@@ -190,3 +195,18 @@ class InvestigationSettings(Base):
     misc_shape: Mapped[str] = mapped_column(Text)
     important_edge_color: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[str] = mapped_column(Text)
+
+
+class NodePosition(Base):
+    """A node's saved spot on the Investigation page. `node_id` is a saved document ID as
+    text or a placeholder ID, so it has no foreign key: placeholders aren't stored. Rows for
+    nodes that no longer exist are ignored when read."""
+
+    __tablename__ = "node_positions"
+
+    investigation_id: Mapped[int] = mapped_column(
+        ForeignKey("investigations.id", ondelete="CASCADE"), primary_key=True
+    )
+    node_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    x: Mapped[float] = mapped_column(Float)
+    y: Mapped[float] = mapped_column(Float)

@@ -17,7 +17,7 @@ const SECTION_LABELS: Record<string, string> = {
     settings: "Settings",
 };
 
-// UI-17: a file with the marker whose dry run found problems. Errors are rows that will be
+// A file with the marker whose dry run found problems. Errors are rows that will be
 // skipped; warnings are rows that load with a default.
 export default function LoadReportDialog({ report, onLoad, onCancel }: LoadReportDialogProps) {
     const dialogRef = useRef<HTMLDialogElement>(null);

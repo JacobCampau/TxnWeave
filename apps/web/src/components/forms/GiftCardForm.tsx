@@ -2,11 +2,12 @@ import {
     addError,
     checkDate,
     checkDigits,
-    checkMoney,
+    checkHistoryAmount,
     checkText,
     checkTime,
     centsToText,
     fromTime24,
+    NO_ACTIVATION,
     optional,
     optionalCents,
     toDisplayDate,
@@ -14,110 +15,118 @@ import {
     toTime24,
     type Errors,
 } from "../../documents/fieldRules";
-import type { GiftCardDoc, GiftCardHistoryEntry, GiftCardPlaceholder } from "../../types/document";
+import {
+    HISTORY_ROW_TYPES,
+    HISTORY_ROW_TYPE_LABELS,
+    type GiftCardDoc,
+    type GiftCardHistoryEntry,
+    type GiftCardPlaceholder,
+    type HistoryRowType,
+} from "../../types/document";
 import FormShell from "./FormShell";
 import { newRowKey } from "./PaymentRows";
+import ImportantField from "./ImportantField";
 import TextField from "./TextField";
 import { useDocumentForm, type DocumentFormProps, type ValidationResult } from "./useDocumentForm";
 
-// A history row as typed. `key` works like PaymentDraft.key.
+// A history row as typed. `key` works like PaymentDraft.key. `number` is the transaction
+// number on a Transaction row and the order number on an Online order row.
 interface HistoryDraft {
     key: number;
-    transaction_number: string;
-    date: string;
+    type: HistoryRowType;
+    number: string;
+    date: string; // MM-DD-YYYY as typed
     time: string;
     store_number: string;
     amount: string;
+    activation: boolean;
 }
 
-// The activation fields are kept flat in the draft and nested only when the document is built.
 interface GiftCardDraft {
     gift_card_number: string;
-    activation_transaction_number: string;
-    activation_date: string; // MM-DD-YYYY as typed
-    activation_time: string;
-    activation_store_number: string;
-    activation_amount: string;
     history: HistoryDraft[];
+    important: boolean;
     notes: string;
 }
 
-function emptyDraft(): GiftCardDraft {
-    return {
-        gift_card_number: "",
-        activation_transaction_number: "",
-        activation_date: "",
-        activation_time: "",
-        activation_store_number: "",
-        activation_amount: "",
-        history: [], // 0 or more rows
-        notes: "",
-    };
+// The "mark one row as the activation" error is keyed to this id. It belongs to the first
+// row's Activation radio, or to "+ Add history row" when there are no rows, so Save moves
+// focus there.
+const ACTIVATION_ID = "gc-activation";
+const ADD_ROW_ID = "gc-history-add";
+
+function emptyHistoryRow(activation = false): HistoryDraft {
+    return { key: newRowKey(), type: "transaction", number: "", date: "", time: "", store_number: "", amount: "", activation };
 }
 
-function emptyHistoryRow(): HistoryDraft {
-    return { key: newRowKey(), transaction_number: "", date: "", time: "", store_number: "", amount: "" };
+// A new card starts with one empty Transaction row, already marked as the activation.
+function emptyDraft(): GiftCardDraft {
+    return { gift_card_number: "", history: [emptyHistoryRow(true)], important: false, notes: "" };
 }
 
 // A saved Gift Card back as typed text, for editing.
 function toDraft(doc: GiftCardDoc): GiftCardDraft {
     return {
         gift_card_number: doc.gift_card_number,
-        activation_transaction_number: doc.activation.transaction_number,
-        activation_date: toDisplayDate(doc.activation.date),
-        activation_time: fromTime24(doc.activation.time),
-        activation_store_number: doc.activation.store_number ?? "",
-        activation_amount: centsToText(doc.activation.amount_cents),
         history: doc.history.map(historyToDraft),
+        important: doc.important,
         notes: doc.notes ?? "",
     };
 }
 
-// An incomplete Gift Card: the number and one history row per Transaction that paid with it,
-// already in card view (relationship-resolution 3.7). Activation is never prefilled.
+// An incomplete Gift Card: the number and one history row per Transaction or Online Order
+// that paid with it, already in card view. None is marked: nothing says how the card was
+// activated, so the form asks for it straight away.
 function prefillToDraft(placeholder: GiftCardPlaceholder): GiftCardDraft {
     return {
-        ...emptyDraft(),
         gift_card_number: placeholder.gift_card_number,
         history: placeholder.history.map(historyToDraft),
+        important: false,
+        notes: "",
     };
 }
 
 function historyToDraft(entry: GiftCardHistoryEntry): HistoryDraft {
     return {
         key: newRowKey(),
-        transaction_number: entry.transaction_number,
+        type: entry.type,
+        number: (entry.type === "transaction" ? entry.transaction_number : entry.order_number) ?? "",
         date: toDisplayDate(entry.date),
         time: fromTime24(entry.time),
         store_number: entry.store_number ?? "",
         amount: centsToText(entry.amount_cents),
+        activation: entry.activation,
     };
 }
 
 function validate(draft: GiftCardDraft): ValidationResult {
     const errors: Errors = {};
     addError(errors, "gc-number", checkDigits(draft.gift_card_number, 24, true));
-    addError(errors, "gc-act-txn", checkDigits(draft.activation_transaction_number, 8, true));
-    addError(errors, "gc-act-date", checkDate(draft.activation_date, true));
-    addError(errors, "gc-act-time", checkTime(draft.activation_time, true));
-    addError(errors, "gc-act-store", checkDigits(draft.activation_store_number, 3, false));
-    // Activation amounts can't be negative (card view, BD25).
-    addError(errors, "gc-act-amount", checkMoney(draft.activation_amount, false, false));
+
+    // Exactly one row must be the activation. The radios allow at most one; this catches none.
+    const marked = draft.history.filter((row) => row.activation).length;
+    if (marked !== 1) {
+        addError(errors, ACTIVATION_ID, NO_ACTIVATION);
+    }
 
     const history: GiftCardHistoryEntry[] = draft.history.map((row) => {
         const id = `history-${row.key}`;
-        addError(errors, `${id}-txn`, checkDigits(row.transaction_number, 8, true));
+        addError(errors, `${id}-number`, checkDigits(row.number, 8, true));
         addError(errors, `${id}-date`, checkDate(row.date, true));
         addError(errors, `${id}-time`, checkTime(row.time, true));
         addError(errors, `${id}-store`, checkDigits(row.store_number, 3, false));
-        addError(errors, `${id}-amount`, checkMoney(row.amount, false, true));
+        addError(errors, `${id}-amount`, checkHistoryAmount(row.amount, row.activation));
         // Only used when there are no errors, so toIsoDate gets a valid date.
+        const number = row.number.trim();
         return {
-            transaction_number: row.transaction_number.trim(),
+            type: row.type,
+            transaction_number: row.type === "transaction" ? number : null,
+            order_number: row.type === "online_order" ? number : null,
             date: row.date.trim() === "" ? "" : toIsoDate(row.date),
             time: toTime24(row.time),
             store_number: optional(row.store_number),
             amount_cents: optionalCents(row.amount),
+            activation: row.activation,
         };
     });
 
@@ -131,14 +140,8 @@ function validate(draft: GiftCardDraft): ValidationResult {
         doc: {
             type: "gift_card",
             gift_card_number: draft.gift_card_number.trim(),
-            activation: {
-                transaction_number: draft.activation_transaction_number.trim(),
-                date: toIsoDate(draft.activation_date),
-                time: toTime24(draft.activation_time),
-                store_number: optional(draft.activation_store_number),
-                amount_cents: optionalCents(draft.activation_amount),
-            },
             history,
+            important: draft.important,
             notes: optional(draft.notes),
         },
     };
@@ -167,13 +170,34 @@ export default function GiftCardForm({
         );
     }
 
+    // Changing the type clears the number, whose meaning changed. Store stays: both types have one.
+    function changeType(key: number, type: HistoryRowType) {
+        updateHistoryRow(key, { type, number: "" });
+    }
+
+    // Marking a row un-marks every other row. The activation error and the amount rule of the
+    // rows that changed are re-checked straight away, not only on the next Save.
+    function markActivation(key: number) {
+        const previous = draft.history.find((row) => row.activation);
+        setField(
+            "history",
+            draft.history.map((row) => ({ ...row, activation: row.key === key })),
+        );
+        shell.onFieldBlur(ACTIVATION_ID);
+        shell.onFieldBlur(`history-${key}-amount`);
+        if (previous) shell.onFieldBlur(`history-${previous.key}-amount`);
+    }
+
+    const activationError = errors[ACTIVATION_ID];
+    const errorId = `${ACTIVATION_ID}-error`;
+
     return (
         <FormShell {...shell} onCancel={onCancel} onDelete={onDelete}>
             <TextField
                 id="gc-number"
                 label="Gift card number"
                 required
-                numeric
+                format="digits"
                 maxLength={24}
                 autoFocus
                 value={draft.gift_card_number}
@@ -182,138 +206,143 @@ export default function GiftCardForm({
             />
 
             <fieldset className="repeat-section">
-                <legend>Activation</legend>
-                <TextField
-                    id="gc-act-txn"
-                    label="Transaction number"
-                    required
-                    numeric
-                    maxLength={8}
-                    value={draft.activation_transaction_number}
-                    onChange={(value) => setField("activation_transaction_number", value)}
-                    error={errors["gc-act-txn"]}
-                />
-                <TextField
-                    id="gc-act-date"
-                    label="Date"
-                    required
-                    placeholder="MM-DD-YYYY"
-                    maxLength={10}
-                    value={draft.activation_date}
-                    onChange={(value) => setField("activation_date", value)}
-                    error={errors["gc-act-date"]}
-                />
-                <TextField
-                    id="gc-act-time"
-                    label="Time"
-                    required
-                    placeholder="HHMM"
-                    numeric
-                    maxLength={4}
-                    value={draft.activation_time}
-                    onChange={(value) => setField("activation_time", value)}
-                    error={errors["gc-act-time"]}
-                />
-                <TextField
-                    id="gc-act-store"
-                    label="Store number"
-                    numeric
-                    maxLength={3}
-                    value={draft.activation_store_number}
-                    onChange={(value) => setField("activation_store_number", value)}
-                    error={errors["gc-act-store"]}
-                />
-                <TextField
-                    id="gc-act-amount"
-                    label="Amount"
-                    placeholder="$0.00"
-                    value={draft.activation_amount}
-                    onChange={(value) => setField("activation_amount", value)}
-                    error={errors["gc-act-amount"]}
-                />
-            </fieldset>
+                <legend>
+                    History<span aria-hidden="true"> *</span>
+                </legend>
+                {activationError && (
+                    <p id={errorId} className="form-field__error">
+                        {activationError}
+                    </p>
+                )}
 
-            <fieldset className="repeat-section">
-                <legend>History</legend>
+                {/* Labels the left column once; each radio is also named "Activation, row N". */}
+                {draft.history.length > 0 && (
+                    <div className="history-row history-row--header" aria-hidden="true">
+                        <span className="history-row__activation">Activation</span>
+                    </div>
+                )}
+
                 {draft.history.map((row, index) => {
                     const id = `history-${row.key}`;
+                    const radioId = index === 0 ? ACTIVATION_ID : `${id}-activation`;
+                    const typeId = `${id}-type`;
                     return (
-                        <div key={row.key} className="repeat-row">
-                            <TextField
-                                id={`${id}-txn`}
-                                label={`Entry ${index + 1} transaction number`}
-                                required
-                                numeric
-                                maxLength={8}
-                                value={row.transaction_number}
-                                onChange={(value) => updateHistoryRow(row.key, { transaction_number: value })}
-                                error={errors[`${id}-txn`]}
-                            />
-                            <TextField
-                                id={`${id}-date`}
-                                label="Date"
-                                required
-                                placeholder="MM-DD-YYYY"
-                                maxLength={10}
-                                value={row.date}
-                                onChange={(value) => updateHistoryRow(row.key, { date: value })}
-                                error={errors[`${id}-date`]}
-                            />
-                            <TextField
-                                id={`${id}-time`}
-                                label="Time"
-                                required
-                                placeholder="HHMM"
-                                numeric
-                                maxLength={4}
-                                value={row.time}
-                                onChange={(value) => updateHistoryRow(row.key, { time: value })}
-                                error={errors[`${id}-time`]}
-                            />
-                            <TextField
-                                id={`${id}-store`}
-                                label="Store number"
-                                numeric
-                                maxLength={3}
-                                value={row.store_number}
-                                onChange={(value) => updateHistoryRow(row.key, { store_number: value })}
-                                error={errors[`${id}-store`]}
-                            />
-                            <TextField
-                                id={`${id}-amount`}
-                                label="Amount"
-                                placeholder="$0.00"
-                                hint="+ added to card, − spent from card"
-                                value={row.amount}
-                                onChange={(value) => updateHistoryRow(row.key, { amount: value })}
-                                error={errors[`${id}-amount`]}
-                            />
-                            <button
-                                type="button"
-                                className="button button--secondary repeat-row__remove"
-                                aria-label={`Remove history entry ${index + 1}`}
-                                onClick={() =>
-                                    setField(
-                                        "history",
-                                        draft.history.filter((r) => r.key !== row.key),
-                                    )
-                                }
-                            >
-                                ×
-                            </button>
+                        <div key={row.key} className="repeat-row history-row">
+                            {/* The radio has its own fixed column, so it never moves the fields beside it. */}
+                            <div className="history-row__activation">
+                                <input
+                                    id={radioId}
+                                    type="radio"
+                                    name="gc-activation-row"
+                                    checked={row.activation}
+                                    aria-label={`Activation, row ${index + 1}`}
+                                    aria-describedby={index === 0 && activationError ? errorId : undefined}
+                                    onChange={() => markActivation(row.key)}
+                                />
+                            </div>
+                            <div className="history-row__fields">
+                                <div className="form-field">
+                                    <label htmlFor={typeId}>Row {index + 1} type</label>
+                                    <select
+                                        id={typeId}
+                                        className="form-field__input"
+                                        value={row.type}
+                                        onChange={(event) => changeType(row.key, event.target.value as HistoryRowType)}
+                                    >
+                                        {HISTORY_ROW_TYPES.map((type) => (
+                                            <option key={type} value={type}>
+                                                {HISTORY_ROW_TYPE_LABELS[type]}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <TextField
+                                    id={`${id}-number`}
+                                    label={row.type === "transaction" ? "Transaction number" : "Order number"}
+                                    required
+                                    format="digits"
+                                    maxLength={8}
+                                    value={row.number}
+                                    onChange={(value) => updateHistoryRow(row.key, { number: value })}
+                                    error={errors[`${id}-number`]}
+                                />
+                                <TextField
+                                    id={`${id}-date`}
+                                    label="Date"
+                                    required
+                                    placeholder="MM-DD-YYYY"
+                                    format="date"
+                                    maxLength={10}
+                                    value={row.date}
+                                    onChange={(value) => updateHistoryRow(row.key, { date: value })}
+                                    error={errors[`${id}-date`]}
+                                />
+                                <TextField
+                                    id={`${id}-time`}
+                                    label="Time"
+                                    required
+                                    placeholder="HHMM"
+                                    format="time"
+                                    maxLength={4}
+                                    value={row.time}
+                                    onChange={(value) => updateHistoryRow(row.key, { time: value })}
+                                    error={errors[`${id}-time`]}
+                                />
+                                <TextField
+                                    id={`${id}-store`}
+                                    label="Store number"
+                                    format="digits"
+                                    maxLength={3}
+                                    value={row.store_number}
+                                    onChange={(value) => updateHistoryRow(row.key, { store_number: value })}
+                                    error={errors[`${id}-store`]}
+                                />
+                                <TextField
+                                    id={`${id}-amount`}
+                                    label="Amount"
+                                    placeholder="$0.00"
+                                    format="signed-money"
+                                    hint="+ added to card, − spent from card"
+                                    value={row.amount}
+                                    onChange={(value) => updateHistoryRow(row.key, { amount: value })}
+                                    error={errors[`${id}-amount`]}
+                                />
+                                {/* Removing the marked row leaves no row marked; nothing is marked for the user. */}
+                                <button
+                                    type="button"
+                                    className="button button--secondary repeat-row__remove"
+                                    aria-label={`Remove history row ${index + 1}`}
+                                    onClick={() =>
+                                        setField(
+                                            "history",
+                                            draft.history.filter((r) => r.key !== row.key),
+                                        )
+                                    }
+                                >
+                                    ×
+                                </button>
+                            </div>
                         </div>
                     );
                 })}
                 <div className="repeat-section__footer">
                     <button
+                        id={draft.history.length === 0 ? ACTIVATION_ID : ADD_ROW_ID}
                         type="button"
                         className="button button--secondary"
+                        aria-describedby={draft.history.length === 0 && activationError ? errorId : undefined}
                         onClick={() => setField("history", [...draft.history, emptyHistoryRow()])}
                     >
-                        Add history entry
+                        + Add history row
                     </button>
                 </div>
             </fieldset>
+
+            <ImportantField
+                checked={draft.important}
+                onChange={(value) => setField("important", value)}
+                disabled={prefill !== undefined}
+            />
 
             <TextField
                 id="notes"

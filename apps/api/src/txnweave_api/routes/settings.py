@@ -1,4 +1,4 @@
-"""Investigation settings endpoints (BD31). Thin: the work is in settings_service."""
+"""Investigation settings endpoints. Thin: the work is in settings_service."""
 
 from fastapi import APIRouter
 

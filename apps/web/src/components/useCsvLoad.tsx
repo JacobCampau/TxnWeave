@@ -5,7 +5,7 @@ import type { ImportReport } from "../types/imports";
 import type { Investigation } from "../types/investigation";
 import LoadReportDialog from "./LoadReportDialog";
 
-// The UI-31 messages for files that can't be loaded at all (D35).
+// The messages for files that can't be loaded at all.
 function loadErrorMessage(error: unknown): string {
     if (error instanceof ApiError) {
         if (error.code === "not_a_txnweave_file") return "This file is not a TxnWeave save file.";
@@ -16,16 +16,16 @@ function loadErrorMessage(error: unknown): string {
 }
 
 interface CsvLoadOptions {
-    onLoaded: (investigation: Investigation) => void; // step 5 finished
-    onError: (message: string) => void; // shown inline or as a toast, by the caller (D35)
+    onLoaded: (investigation: Investigation) => void; // the load finished
+    onError: (message: string) => void; // shown inline or as a toast, by the caller
 }
 
-// The Load CSV flow (UI-31), shared by StartDialog and the TopBar's Load button. `open()` starts
+// The Load CSV flow, shared by StartDialog and the TopBar's Load button. `open()` starts
 // it; `elements` (the hidden file input and LoadReportDialog) must be rendered somewhere.
 export function useCsvLoad({ onLoaded, onError }: CsvLoadOptions) {
     const inputRef = useRef<HTMLInputElement>(null);
     const [busy, setBusy] = useState(false);
-    // A checked file whose report has problems, waiting on "Load documents" or "Cancel" (UI-17).
+    // A checked file whose report has problems, waiting on "Load documents" or "Cancel".
     const [pending, setPending] = useState<{ file: File; report: ImportReport } | null>(null);
 
     // 1. The file picker. Closing it without a file fires no change event, so nothing happens.
@@ -88,7 +88,7 @@ export function useCsvLoad({ onLoaded, onError }: CsvLoadOptions) {
             <LoadReportDialog
                 report={pending?.report ?? null}
                 onLoad={() => void confirmLoad()}
-                onCancel={() => setPending(null)} // back to where the load started (UI-17)
+                onCancel={() => setPending(null)} // back to where the load started
             />
         </>
     );

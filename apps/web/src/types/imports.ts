@@ -1,6 +1,6 @@
 import type { Investigation } from "./investigation";
 
-// The CSV import report (csv-save-load.md "ImportReport").
+// The CSV import report.
 export interface ImportProblem {
     severity: "error" | "warning"; // error: the row was skipped; warning: it was imported
     section: string;

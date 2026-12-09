@@ -1,4 +1,4 @@
-"""Database engine, sessions and table creation (persistence.md, B1)."""
+"""Database engine."""
 
 from collections.abc import Iterator
 from pathlib import Path
@@ -15,8 +15,8 @@ from txnweave_api.db.models import Base
 def make_engine(db_path: str) -> Engine:
     engine = create_engine(f"sqlite:///{db_path}")
 
-    # SQLite only enforces foreign keys (and so ON DELETE CASCADE) when this is switched on,
-    # and it has to be switched on for every new connection.
+    # SQLite only enforces foreign keys (ON DELETE CASCADE) when this is switched on.
+    # It has to be switched on for every new connection.
     @event.listens_for(engine, "connect")
     def _enable_foreign_keys(dbapi_connection, _connection_record):
         cursor = dbapi_connection.cursor()
@@ -32,7 +32,7 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
 def init_db() -> None:
-    """Create the folder and any missing tables. No migrations yet (persistence non-goals)."""
+    """Create the folder and any missing tables."""
     Path(config.DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(engine)
 

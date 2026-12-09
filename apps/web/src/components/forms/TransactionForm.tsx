@@ -14,6 +14,7 @@ import {
 import type { TransactionDoc, TransactionPlaceholder } from "../../types/document";
 import FormShell from "./FormShell";
 import PaymentRows, { emptyPayment, paymentToDraft, validatePayments, type PaymentDraft } from "./PaymentRows";
+import ImportantField from "./ImportantField";
 import TextField from "./TextField";
 import { useDocumentForm, type DocumentFormProps, type ValidationResult } from "./useDocumentForm";
 
@@ -24,6 +25,7 @@ interface TransactionDraft {
     register_number: string;
     store_number: string;
     payments: PaymentDraft[];
+    important: boolean;
     notes: string;
 }
 
@@ -35,6 +37,7 @@ function emptyDraft(): TransactionDraft {
         register_number: "",
         store_number: "",
         payments: [emptyPayment()], // at least one payment is required
+        important: false,
         notes: "",
     };
 }
@@ -48,12 +51,13 @@ function toDraft(doc: TransactionDoc): TransactionDraft {
         register_number: doc.register_number ?? "",
         store_number: doc.store_number,
         payments: doc.payments.map(paymentToDraft),
+        important: doc.important,
         notes: doc.notes ?? "",
     };
 }
 
-// An incomplete Transaction as typed text: the known parts and the prefilled payment rows
-// (relationship-resolution 3.7). Unknown parts stay empty so they show as missing.
+// An incomplete Transaction as typed text: the known parts and the prefilled payment rows.
+// Unknown parts stay empty so they show as missing.
 function prefillToDraft(placeholder: TransactionPlaceholder): TransactionDraft {
     return {
         transaction_number: placeholder.transaction_number,
@@ -63,6 +67,7 @@ function prefillToDraft(placeholder: TransactionPlaceholder): TransactionDraft {
         store_number: placeholder.store_number ?? "",
         payments:
             placeholder.payments.length > 0 ? placeholder.payments.map(paymentToDraft) : [emptyPayment()],
+        important: false,
         notes: "",
     };
 }
@@ -91,6 +96,7 @@ function validate(draft: TransactionDraft): ValidationResult {
             register_number: optional(draft.register_number),
             store_number: draft.store_number.trim(),
             payments,
+            important: draft.important,
             notes: optional(draft.notes),
         },
     };
@@ -118,7 +124,7 @@ export default function TransactionForm({
                 id="txn-number"
                 label="Transaction number"
                 required
-                numeric
+                format="digits"
                 maxLength={8}
                 autoFocus
                 value={draft.transaction_number}
@@ -130,6 +136,7 @@ export default function TransactionForm({
                 label="Date"
                 required
                 placeholder="MM-DD-YYYY"
+                format="date"
                 maxLength={10}
                 value={draft.date}
                 onChange={(value) => setField("date", value)}
@@ -140,7 +147,7 @@ export default function TransactionForm({
                 label="Time"
                 required
                 placeholder="HHMM"
-                numeric
+                format="time"
                 maxLength={4}
                 value={draft.time}
                 onChange={(value) => setField("time", value)}
@@ -149,7 +156,7 @@ export default function TransactionForm({
             <TextField
                 id="txn-register"
                 label="Register number"
-                numeric
+                format="digits"
                 maxLength={3}
                 value={draft.register_number}
                 onChange={(value) => setField("register_number", value)}
@@ -159,7 +166,7 @@ export default function TransactionForm({
                 id="txn-store"
                 label="Store number"
                 required
-                numeric
+                format="digits"
                 maxLength={3}
                 value={draft.store_number}
                 onChange={(value) => setField("store_number", value)}
@@ -170,6 +177,11 @@ export default function TransactionForm({
                 onChange={(rows) => setField("payments", rows)}
                 errors={errors}
                 required
+            />
+            <ImportantField
+                checked={draft.important}
+                onChange={(value) => setField("important", value)}
+                disabled={prefill !== undefined}
             />
             <TextField
                 id="notes"

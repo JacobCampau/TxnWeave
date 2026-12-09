@@ -1,7 +1,7 @@
-"""CSV Save and Load (csv-save-load.md): one sectioned UTF-8 file per investigation (BD9).
+"""CSV Save and Load: one sectioned UTF-8 file per investigation.
 
-Export writes every saved document (placeholders are recreated on load, 5.4), joined through
-export-local `ref` / `parent_ref` columns (BD10), and the effective settings last (BD33).
+Export writes every saved document (placeholders are recreated on load), joined through
+export-local `ref` / `parent_ref` columns, and the effective settings last.
 """
 
 import csv
@@ -41,34 +41,36 @@ from txnweave_api.services.money import MoneyCellError, format_money_cell, parse
 from txnweave_api.services.settings_service import find_clashes
 from txnweave_api.services.titles import gift_card_title, online_order_title, transaction_title
 
-MARKER = ["TXNWEAVE_SAVE", "format_version", "1"]  # BD12
+FORMAT_VERSION = "2"
+READABLE_VERSIONS = {"1", "2"}  # a version 1 file is upgraded on load (_v1_activation_row)
+MARKER = ["TXNWEAVE_SAVE", "format_version", FORMAT_VERSION]
 
-# The column layout (5.10). Import matches headers by name.
+# The version 2 column layout. Import matches headers by name, so a version 1 file's
+# activation columns are still found in its gift_cards rows.
 COLUMNS: dict[str, list[str]] = {
     "transactions": ["ref", "transaction_number", "date", "time", "store_number", "register_number", "important", "notes"],
-    "gift_cards": [
-        "ref", "gift_card_number", "activation_transaction_number", "activation_date", "activation_time",
-        "activation_store_number", "activation_amount ($)", "important", "notes",
-    ],
+    "gift_cards": ["ref", "gift_card_number", "important", "notes"],
     "online_orders": [
         "ref", "order_number", "placed_date", "placed_time", "customer_city", "customer_state",
         "pickup_store_number", "important", "notes",
     ],
     "misc": ["ref", "name", "date", "time", "transaction_number", "order_number", "important", "notes"],
     "payments": ["parent_ref", "type", "gift_card_number", "amount ($)"],
-    "gift_card_history": ["parent_ref", "transaction_number", "date", "time", "store_number", "amount ($)"],
+    "gift_card_history": [
+        "parent_ref", "type", "transaction_number", "order_number", "date", "time", "store_number", "amount ($)", "activation",
+    ],
     "settings": ["setting", "color", "shape"],
 }
 
 REF_PREFIX = {"transaction": "T", "gift_card": "G", "online_order": "O", "misc": "M"}
 
 
-# ---- Cell writing rules (5.5) ----
+# ---- Cell writing rules ----
 
 
 def _text(value: str | None) -> str:
     """Free text. A leading =, +, -, @, tab or carriage return could run as a spreadsheet
-    formula, so it gets a ' prefix (import strips one again, 5.6)."""
+    formula, so it gets a ' prefix (import strips one again)."""
     if not value:
         return ""
     return "'" + value if value[0] in "=+-@\t\r" else value
@@ -79,7 +81,7 @@ def _date(value: date | None) -> str:
 
 
 def _money(cents: int | None) -> str:
-    return "" if cents is None else format_money_cell(cents)  # never escaped (BD11)
+    return "" if cents is None else format_money_cell(cents)  # never escaped
 
 
 def _bool(value: bool) -> str:
@@ -116,12 +118,7 @@ def _document_rows(docs: Sequence[AnyDocumentOut]) -> tuple[dict[str, list[list[
                  _plain(doc.store_number), _plain(doc.register_number), *tail]
             )
         elif isinstance(doc, GiftCardOut):
-            a = doc.activation
-            sections["gift_cards"].append(
-                [ref, _plain(doc.gift_card_number), _plain(a.transaction_number if a else None),
-                 _date(a.date if a else None), _plain(a.time if a else None),
-                 _plain(a.store_number if a else None), _money(a.amount_cents if a else None), *tail]
-            )
+            sections["gift_cards"].append([ref, _plain(doc.gift_card_number), *tail])
         elif isinstance(doc, OnlineOrderOut):
             sections["online_orders"].append(
                 [ref, _plain(doc.order_number), _date(doc.placed_date), _plain(doc.placed_time),
@@ -149,11 +146,11 @@ def _settings_rows(settings: InvestigationSettingsIn) -> list[list[str]]:
 
 
 def build_csv(name: str | None, exported_at: str, docs: Sequence[AnyDocumentOut], settings: InvestigationSettingsIn) -> str:
-    """Pure: the whole file as text, with a UTF-8 BOM (5.1)."""
+    """Pure: the whole file as text, with a UTF-8 BOM."""
     ordered = sorted(docs, key=document_service.document_order)
     sections, refs = _document_rows(ordered)
 
-    # Child rows follow their parent's order and their own row order (5.10).
+    # Child rows follow their parent's order and their own row order.
     sections["payments"] = [
         _payment_row(refs[doc.id], payment)
         for doc in ordered
@@ -161,7 +158,8 @@ def build_csv(name: str | None, exported_at: str, docs: Sequence[AnyDocumentOut]
         for payment in doc.payments
     ]
     sections["gift_card_history"] = [
-        [refs[doc.id], _plain(h.transaction_number), _date(h.date), _plain(h.time), _plain(h.store_number), _money(h.amount_cents)]
+        [refs[doc.id], h.type, _plain(h.transaction_number), _plain(h.order_number), _date(h.date), _plain(h.time),
+         _plain(h.store_number), _money(h.amount_cents), _bool(h.activation)]
         for doc in ordered
         if isinstance(doc, GiftCardOut)
         for h in doc.history
@@ -181,7 +179,7 @@ def build_csv(name: str | None, exported_at: str, docs: Sequence[AnyDocumentOut]
 
 
 def export_csv(session: Session, investigation_id: int) -> tuple[str, str]:
-    """GET .../export.csv: (filename, file text). Sets `last_exported_at` (B16), which clears
+    """GET .../export.csv: (filename, file text). Sets `last_exported_at`, which clears
     `has_unsaved_changes` until the next change."""
     investigation = require_investigation(session, investigation_id)
     docs = document_service.saved_documents(session, investigation_id)
@@ -195,7 +193,7 @@ def export_csv(session: Session, investigation_id: int) -> tuple[str, str]:
     return _filename(investigation.name), text
 
 
-# ---- Import (5.2, 5.6 to 5.10) ----
+# ---- Import ----
 
 
 @dataclass
@@ -245,8 +243,9 @@ class _CellError(Exception):
         self.column, self.code, self.message = column, code, message
 
 
-def _read_rows(data: bytes) -> list[list[str]]:
-    """Size, encoding and the marker (5.7, 5.8, BD34), before anything is parsed."""
+def _read_rows(data: bytes) -> tuple[list[list[str]], int]:
+    """Size, encoding and the marker, before anything is parsed. Returns the rows and the
+    file's format version."""
     if len(data) > MAX_IMPORT_BYTES:
         raise AppError(413, "file_too_large", "This file is larger than 5 MB.")
     try:
@@ -256,18 +255,24 @@ def _read_rows(data: bytes) -> list[list[str]]:
         raise AppError(422, "unreadable_file", "This file could not be read.") from None
 
     first = rows[0] if rows else []
-    if first[:3] != MARKER or any(cell.strip() for cell in first[3:]):
+    valid = (
+        first[:2] == MARKER[:2]
+        and len(first) >= 3
+        and first[2] in READABLE_VERSIONS
+        and not any(cell.strip() for cell in first[3:])
+    )
+    if not valid:
         raise AppError(422, "not_a_txnweave_file", "This file is not a TxnWeave save file.")
-    return rows
+    return rows, int(first[2])
 
 
 def _cell(text: str) -> str:
-    """One leading ' is stripped from any cell (5.6): it is the export's formula escape."""
+    """One leading ' is stripped from any cell: it is the export's formula escape."""
     return text[1:] if text.startswith("'") else text
 
 
 def _split_sections(rows: list[list[str]], report: _Report) -> dict[str, list[_Row]]:
-    """5.10: a `section,<name>` row, then a header row, then data rows. Fully blank rows are
+    """A `section,<name>` row, then a header row, then data rows. Fully blank rows are
     separators. A section that appears twice is read as one."""
     sections: dict[str, list[_Row]] = {name: [] for name in COLUMNS}
     current: str | None = None  # None: before the first section, or in an unknown one
@@ -316,12 +321,14 @@ def _put(out: dict, key: str, row: _Row, column: str, kind: str = "text") -> Non
         out[key] = value
 
 
-def _important(row: _Row, section: str, report: _Report) -> bool:
-    value = row.cells.get("important", "").strip().lower()
+def _flag(row: _Row, section: str, column: str, report: _Report) -> bool:
+    """A true/false cell (`important`, `activation`). Blank or missing means false; anything
+    unreadable is a warning and is read as false."""
+    value = row.cells.get(column, "").strip().lower()
     if value in _TRUE:
         return True
     if value not in _FALSE:
-        report.warning(section, row.number, "important", "invalid_format", "Must be true or false; imported as false")
+        report.warning(section, row.number, column, "invalid_format", "Must be true or false; imported as false")
     return False
 
 
@@ -334,14 +341,7 @@ def _document_input(entry: _DocEntry, report: _Report) -> dict:
         _put(out, "store_number", row, "store_number")
         _put(out, "register_number", row, "register_number")
     elif entry.doc_type == "gift_card":
-        _put(out, "gift_card_number", row, "gift_card_number")
-        activation: dict = {}
-        _put(activation, "transaction_number", row, "activation_transaction_number")
-        _put(activation, "date", row, "activation_date", "date")
-        _put(activation, "time", row, "activation_time")
-        _put(activation, "store_number", row, "activation_store_number")
-        _put(activation, "amount_cents", row, "activation_amount ($)", "money")
-        out["activation"] = activation
+        _put(out, "gift_card_number", row, "gift_card_number")  # its activation is a history row
     elif entry.doc_type == "online_order":
         _put(out, "order_number", row, "order_number")
         _put(out, "placed_date", row, "placed_date", "date")
@@ -356,29 +356,94 @@ def _document_input(entry: _DocEntry, report: _Report) -> dict:
         _put(out, "transaction_number", row, "transaction_number")
         _put(out, "order_number", row, "order_number")
     _put(out, "notes", row, "notes")
-    out["important"] = _important(row, entry.section, report)
+    out["important"] = _flag(row, entry.section, "important", report)
     return out
 
 
-def _child_input(section: str, row: _Row) -> dict:
+def _child_input(section: str, row: _Row, version: int, report: _Report) -> dict:
     out: dict = {}
     if section == "payments":
         _put(out, "type", row, "type")
         _put(out, "gift_card_number", row, "gift_card_number")
-    else:
-        _put(out, "transaction_number", row, "transaction_number")
-        _put(out, "date", row, "date", "date")
-        _put(out, "time", row, "time")
-        _put(out, "store_number", row, "store_number")
+        _put(out, "amount_cents", row, "amount ($)", "money")
+        return out
+
+    # A history row. Version 1 rows are always plain transaction rows: any type,
+    # order_number or activation column in a version 1 file is ignored.
+    _put(out, "transaction_number", row, "transaction_number")
+    _put(out, "date", row, "date", "date")
+    _put(out, "time", row, "time")
+    _put(out, "store_number", row, "store_number")
     _put(out, "amount_cents", row, "amount ($)", "money")
+    if version == 1:
+        out["type"] = "transaction"
+        out["activation"] = False
+        return out
+
+    _put(out, "type", row, "type")
+    _put(out, "order_number", row, "order_number")
+    row_type = out.get("type")
+    if row_type is not None and row_type not in ("transaction", "online_order"):
+        raise _CellError("type", "invalid_format", "Must be transaction or online_order")
+    if row_type == "transaction" and "order_number" in out:
+        raise _CellError("order_number", "invalid_format", "Only online order history rows can have an order number")
+    if row_type == "online_order" and "transaction_number" in out:
+        raise _CellError("transaction_number", "invalid_format", "Only transaction history rows can have a transaction number")
+    out["activation"] = _flag(row, "gift_card_history", "activation", report)
+    if out["activation"] and out.get("amount_cents", 0) < 0:
+        raise _CellError("amount ($)", "out_of_range", "The activation row's amount can't be negative")
     return out
+
+
+# A version 1 card's activation columns, and the history row field each one becomes.
+_V1_ACTIVATION_COLUMNS = {
+    "transaction_number": "activation_transaction_number",
+    "date": "activation_date",
+    "time": "activation_time",
+    "store_number": "activation_store_number",
+    "amount_cents": "activation_amount ($)",
+}
+
+
+def _v1_activation_row(row: _Row) -> dict:
+    """A version 1 card's activation columns become its history row 0, marked as the
+    activation. A problem is reported on the gift_cards row under the version 1 column name."""
+    out: dict = {"type": "transaction", "activation": True}
+    _put(out, "transaction_number", row, "activation_transaction_number")
+    _put(out, "date", row, "activation_date", "date")
+    _put(out, "time", row, "activation_time")
+    _put(out, "store_number", row, "activation_store_number")
+    _put(out, "amount_cents", row, "activation_amount ($)", "money")
+    if out.get("amount_cents", 0) < 0:
+        raise _CellError("activation_amount ($)", "out_of_range", "Can't be negative")
+    try:
+        GiftCardHistoryEntryIn.model_validate(out)
+    except ValidationError as error:
+        first = error.errors()[0]
+        loc = first["loc"][0] if first["loc"] else "transaction_number"
+        code = "missing_required" if first["type"] == "missing" else "invalid_format"
+        raise _CellError(_V1_ACTIVATION_COLUMNS.get(str(loc), "activation_transaction_number"), code, first["msg"]) from None
+    return out
+
+
+def _activation_problem(number: str, rows: list[dict]) -> str | None:
+    """Why a card's history can't be saved, or None. Only the last 4 digits are shown."""
+    label = f"Gift card …{number[-4:]}" if number.isdigit() else "Gift card"
+    marked = sum(1 for row in rows if row.get("activation"))
+    if not rows:
+        return f"{label} has no history rows"
+    if marked == 0:
+        return f"{label} has no history row marked as the activation"
+    if marked > 1:
+        return f"{label} has {marked} history rows marked as the activation"
+    return None
 
 
 def _report_validation(error: ValidationError, section: str, row: int, report: _Report) -> None:
     """Pydantic's errors as problems. Its messages never contain the rejected value."""
     for item in error.errors():
         loc = [str(part) for part in item["loc"]]
-        column = "_".join(loc).replace("amount_cents", "amount ($)")
+        column = "_".join(loc).replace("amount_cents", "amount ($)") or None  # None: a whole-row check
         kind = item["type"]
         if kind == "missing":
             report.error(section, row, column, "missing_required", "Required")
@@ -391,7 +456,7 @@ def _report_validation(error: ValidationError, section: str, row: int, report: _
 
 
 def _natural_key(doc: DocumentIn) -> tuple | None:
-    """The in-file duplicate check (5.7) uses the same keys as B14. Misc has none."""
+    """The in-file duplicate check uses the same keys as the database uniqueness check. Misc has none."""
     if isinstance(doc, TransactionIn):
         return ("transaction", *transaction_key(doc))
     if isinstance(doc, GiftCardIn):
@@ -405,18 +470,20 @@ def _title(doc: DocumentIn) -> str:
     if isinstance(doc, TransactionIn):
         return transaction_title(doc.transaction_number, doc.date, doc.store_number, doc.register_number)
     if isinstance(doc, GiftCardIn):
-        return gift_card_title(doc.gift_card_number)  # last 4 digits only (B13)
+        return gift_card_title(doc.gift_card_number)  # last 4 digits only
     return online_order_title(doc.order_number)  # type: ignore[union-attr]
 
 
-def _read_documents(sections: dict[str, list[_Row]], report: _Report) -> list[DocumentIn]:
+def _read_documents(sections: dict[str, list[_Row]], version: int, report: _Report) -> list[DocumentIn]:
     entries: list[_DocEntry] = []
     by_ref: dict[str, _DocEntry] = {}
     for section, doc_type in DOCUMENT_SECTIONS.items():
         for row in sections[section]:
             ref = row.cells.get("ref", "").strip()
             if ref and ref in by_ref:
-                report.error(section, row.number, "ref", "invalid_format", f"Duplicate ref {ref}; the first row with it was kept")
+                # Messages name rows, never the cell's text: a pasted card number would be echoed.
+                first = by_ref[ref].row.number
+                report.error(section, row.number, "ref", "invalid_format", f"Same ref as row {first}; the first row with it was kept")
                 continue
             entry = _DocEntry(section, row, doc_type, ref)
             entries.append(entry)
@@ -430,10 +497,11 @@ def _read_documents(sections: dict[str, list[_Row]], report: _Report) -> list[Do
             parent = by_ref.get(parent_ref)
             fits = parent is not None and (parent.doc_type == "gift_card") == (section == "gift_card_history")
             if not fits:
-                report.error(section, row.number, "parent_ref", "unknown_parent_ref", f"No matching document row has ref {parent_ref or '(blank)'}")
+                message = "parent_ref is blank" if not parent_ref else "No matching document row has this parent_ref"
+                report.error(section, row.number, "parent_ref", "unknown_parent_ref", message)
                 continue
             try:
-                data = _child_input(section, row)
+                data = _child_input(section, row, version, report)
                 child_model.model_validate(data)
             except _CellError as error:
                 report.error(section, row.number, error.column, error.code, error.message)
@@ -446,7 +514,7 @@ def _read_documents(sections: dict[str, list[_Row]], report: _Report) -> list[Do
     documents: list[DocumentIn] = []
     seen: dict[tuple, int] = {}
     for entry in entries:
-        document = _validate_document(entry, report)
+        document = _validate_document(entry, version, report)
         if document is not None:
             key = _natural_key(document)
             if key is not None and key in seen:
@@ -457,19 +525,28 @@ def _read_documents(sections: dict[str, list[_Row]], report: _Report) -> list[Do
         if document is None:
             child_section = "gift_card_history" if entry.doc_type == "gift_card" else "payments"
             for child in entry.children:
-                report.error(child_section, child.row.number, "parent_ref", "parent_skipped", f"Its document row {entry.ref} was skipped")
+                report.error(child_section, child.row.number, "parent_ref", "parent_skipped", f"Its document row {entry.row.number} was skipped")
         else:
             documents.append(document)
     return documents
 
 
-def _validate_document(entry: _DocEntry, report: _Report) -> DocumentIn | None:
+def _validate_document(entry: _DocEntry, version: int, report: _Report) -> DocumentIn | None:
     try:
         data = _document_input(entry, report)
+        children = [child.data for child in entry.children]
+        if entry.doc_type == "gift_card" and version == 1:
+            children.insert(0, _v1_activation_row(entry.row))
     except _CellError as error:
         report.error(entry.section, entry.row.number, error.column, error.code, error.message)
         return None
-    children = [child.data for child in entry.children]
+
+    if entry.doc_type == "gift_card":
+        # Checked against the history rows that weren't skipped.
+        problem = _activation_problem(data.get("gift_card_number", ""), children)
+        if problem is not None:
+            report.error(entry.section, entry.row.number, "activation", "invalid_activation", problem)
+            return None
     data["history" if entry.doc_type == "gift_card" else "payments"] = children
     try:
         return _DOC_MODELS[entry.doc_type].model_validate(data)
@@ -479,7 +556,7 @@ def _validate_document(entry: _DocEntry, report: _Report) -> DocumentIn | None:
 
 
 def _read_settings(rows: list[_Row], report: _Report) -> InvestigationSettingsIn:
-    """5.9: settings never stop documents importing. A bad entry keeps its default."""
+    """Settings never stop documents importing. A bad entry keeps its default."""
     styles = {doc_type: getattr(DEFAULT_SETTINGS.node_styles, doc_type) for doc_type in DOCUMENT_TYPES}
     edge_color = DEFAULT_SETTINGS.important_edge_color
     seen: set[str] = set()
@@ -519,12 +596,12 @@ def _name(rows: list[list[str]]) -> str | None:
 
 
 def import_csv(session: Session, data: bytes, dry_run: bool) -> ImportReport | ImportResult:
-    """POST /investigations/import. Always a new investigation (BD13). A dry run writes
+    """POST /investigations/import. Always a new investigation. A dry run writes
     nothing; otherwise the valid rows are written in one transaction."""
-    rows = _read_rows(data)
+    rows, version = _read_rows(data)
     report = _Report()
     sections = _split_sections(rows, report)
-    documents = _read_documents(sections, report)
+    documents = _read_documents(sections, version, report)
     settings = _read_settings(sections["settings"], report)
 
     section_order = list(COLUMNS)
@@ -534,18 +611,18 @@ def import_csv(session: Session, data: bytes, dry_run: bool) -> ImportReport | I
         documents_imported=len(documents),
         rows_skipped=len(report.skipped),
     )
-    result = ImportReport(counts=counts, problems=report.problems)
+    result = ImportReport(format_version=version, counts=counts, problems=report.problems)
     if dry_run:
         return result
 
     now = now_iso()
-    # A just-loaded investigation matches its file, so it starts with no unsaved changes (B16).
+    # A just-loaded investigation matches its file, so it starts with no unsaved changes.
     investigation = models.Investigation(name=_name(rows), created_at=now, updated_at=now, last_exported_at=now)
     session.add(investigation)
     session.flush()  # gives the investigation its id
     for document in documents:
         document_service.insert_document(session, investigation, document, now)
-    if settings != DEFAULT_SETTINGS:  # all defaults: no settings row (BD30)
+    if settings != DEFAULT_SETTINGS:  # all defaults: no settings row
         settings_service.write_settings_row(session, investigation, settings, now)
     session.commit()
     return ImportResult(investigation=investigation_service.to_out(session, investigation), report=result)

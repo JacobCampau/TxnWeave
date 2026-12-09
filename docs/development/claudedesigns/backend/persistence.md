@@ -1,12 +1,13 @@
 # Backend: Persistence (SQLite and ORM)
 
-- **Status:** Agreed (from `backend-graphing-design.md` v3). Updated 2026-11-17 (user decisions): `documents.important` (BD27) and the `investigation_settings` table (BD30). Updated 2026-11-24 (user decision): the `node_positions` table (BD35, full rules in [node-positions.md](node-positions.md)).
+- **Status:** Agreed (from `backend-graphing-design.md` v3). Updated 2026-11-17 (user decisions): `documents.important` (BD27) and the `investigation_settings` table (BD30). Updated 2026-11-24 (user decision): the `node_positions` table (BD35, full rules in [node-positions.md](node-positions.md)). Updated 2026-12-09 (user decisions, found in testing): `gift_cards` loses its activation columns and `gift_card_history_entries` gains `type`, `order_number` and `is_activation` (BD38, BD39); needs a one-time database reset (see Non-goals). Second update 2026-12-09: the CHECK allows a store on order rows.
 - **Scope:** How investigation data is stored: the SQLite file and its location, the SQLAlchemy 2.0 models, every table, column and CHECK constraint, indexes, where the duplicate-key check runs, how updates replace child rows, and the storage-level decisions (the database is the autosave, retention of old investigations, unencrypted storage, last write wins). Field meanings and validation are in [data-model.md](data-model.md).
 - **Master plan:** [../master-plan.md](../master-plan.md)
 - **Related:** [data-model.md](data-model.md) (fields and key tuple), [api.md](api.md) (writes that commit, investigation delete), [build-plan.md](build-plan.md) (config, Compose volume)
 
 ## Non-goals
 - Database migrations (Alembic). Before the first release, a schema change means deleting the dev database file.
+  - **The 2026-12-09 Gift Card change (BD38, BD39) needs this once.** `create_all` doesn't alter existing tables, so an old file keeps the old `gift_cards` and `gift_card_history_entries` columns and Gift Card writes fail. Delete the file at `TXNWEAVE_DB_PATH` (locally) or remove the `txnweave-data` Compose volume, then restart. To keep test data, Save each investigation to CSV first and Load it afterwards: format version 1 files still load (BD42).
 - Encryption at rest (BD21).
 
 ## Decisions
@@ -33,8 +34,8 @@ The file location comes from `TXNWEAVE_DB_PATH` (default `./data/txnweave.db` lo
 | `investigation_settings` | `investigation_id INTEGER PK FK→investigations.id ON DELETE CASCADE`; `transaction_color`, `gift_card_color`, `online_order_color`, `misc_color` `TEXT NOT NULL CHECK(... IN ('ink','slate','mist','rose','crimson'))`; `transaction_shape`, `gift_card_shape`, `online_order_shape`, `misc_shape` `TEXT NOT NULL CHECK(... IN ('ellipse','rectangle','round-rectangle','triangle','diamond','hexagon','octagon','star'))`; `important_edge_color TEXT NOT NULL CHECK(important_edge_color IN ('ink','slate','crimson'))`; `updated_at TEXT NOT NULL`. The distinctness rule (BD29) is checked in the service layer |
 | `node_positions` | `investigation_id INTEGER NOT NULL FK→investigations.id ON DELETE CASCADE`, `node_id TEXT NOT NULL` (document ID as text or placeholder ID, no FK), `x REAL NOT NULL`, `y REAL NOT NULL`, `PRIMARY KEY(investigation_id, node_id)`. Decision, write rules and cleanup: BD35, 8.1 to 8.6 in [node-positions.md](node-positions.md) |
 | `transactions` | `document_id INTEGER PK FK→documents.id ON DELETE CASCADE`, `transaction_number TEXT NOT NULL`, `date TEXT NOT NULL`, `time TEXT NOT NULL`, `store_number TEXT NOT NULL`, `register_number TEXT NULL` |
-| `gift_cards` | `document_id PK FK`, `gift_card_number TEXT NOT NULL`, `activation_transaction_number TEXT NOT NULL`, `activation_date TEXT NOT NULL`, `activation_time TEXT NOT NULL`, `activation_store_number TEXT NULL`, `activation_amount_cents INTEGER NULL CHECK(activation_amount_cents BETWEEN 0 AND 9999999)` |
-| `gift_card_history_entries` | `id INTEGER PK`, `gift_card_document_id INTEGER NOT NULL FK→documents.id ON DELETE CASCADE`, `position INTEGER NOT NULL`, `transaction_number TEXT NOT NULL`, `date TEXT NOT NULL`, `time TEXT NOT NULL`, `store_number TEXT NULL`, `amount_cents INTEGER NULL CHECK(amount_cents BETWEEN -9999999 AND 9999999)` |
+| `gift_cards` | `document_id PK FK`, `gift_card_number TEXT NOT NULL`. No activation columns (BD39) |
+| `gift_card_history_entries` | `id INTEGER PK`, `gift_card_document_id INTEGER NOT NULL FK→documents.id ON DELETE CASCADE`, `position INTEGER NOT NULL`, `type TEXT NOT NULL CHECK(type IN ('transaction','online_order'))`, `transaction_number TEXT NULL`, `order_number TEXT NULL`, `date TEXT NOT NULL`, `time TEXT NOT NULL`, `store_number TEXT NULL`, `amount_cents INTEGER NULL CHECK(amount_cents BETWEEN -9999999 AND 9999999)`, `is_activation INTEGER NOT NULL DEFAULT 0 CHECK(is_activation IN (0,1))`, `CHECK((type='transaction' AND transaction_number IS NOT NULL AND order_number IS NULL) OR (type='online_order' AND order_number IS NOT NULL AND transaction_number IS NULL))` (BD38). `store_number` may be set on either row type. For an order row, `date` and `time` hold the placed date and time. "Exactly one activation row per card" and "the activation amount is not negative" (BD39) are checked by the Pydantic models, not by the database |
 | `online_orders` | `document_id PK FK`, `order_number TEXT NOT NULL`, `placed_date TEXT NOT NULL`, `placed_time TEXT NOT NULL`, `customer_city TEXT NULL`, `customer_state TEXT NULL`, `pickup_store_number TEXT NULL` |
 | `misc_nodes` | `document_id PK FK`, `name TEXT NOT NULL`, `date TEXT NOT NULL`, `time TEXT NOT NULL`, `transaction_number TEXT NULL`, `order_number TEXT NULL` |
 | `payments` | `id INTEGER PK`, `document_id INTEGER NOT NULL FK→documents.id ON DELETE CASCADE`, `position INTEGER NOT NULL`, `type TEXT NOT NULL CHECK(type IN (...))`, `gift_card_number TEXT NULL`, `amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN -9999999 AND 9999999)`, `CHECK((type='gift_card') = (gift_card_number IS NOT NULL))` |
@@ -47,8 +48,10 @@ Placeholders (incomplete nodes) are never stored (B4, [relationship-resolution.m
 - `documents(investigation_id, type)`
 - `transactions(transaction_number, date)`, used by the duplicate check and matching
 - `gift_cards(gift_card_number)`
-- `gift_cards(activation_transaction_number)`
 - `gift_card_history_entries(transaction_number)`
+- `gift_card_history_entries(order_number)` (BD38)
+
+(The former `gift_cards(activation_transaction_number)` index, `ix_gift_cards_activation_txn`, is removed with its column, BD39.)
 - `online_orders(order_number)`
 - `misc_nodes(transaction_number)`
 - `misc_nodes(order_number)`
@@ -75,6 +78,7 @@ One class per table in `db/models.py`, with plain one-to-one and one-to-many `re
 
 - [ ] With no `investigation_settings` row, settings read as the defaults. Deleting the investigation removes its settings row (cascade).
 - [ ] `important` accepts only 0 and 1, and defaults to 0.
+- [ ] On a fresh database, `gift_cards` has no `activation_*` column. A direct insert of a `transaction` history row with a null `transaction_number`, or an `online_order` row with a `transaction_number`, fails the CHECK. An `online_order` row with a `store_number` passes. `is_activation` accepts only 0 and 1.
 
 ## Course requirements
-Traces: FR-01, FR-10, FR-13, FR-14, FR-18 (full map in [../project/traceability.md](../project/traceability.md)). BD21 and BD23 have no FR behind them; they are listed as untraced there.
+Traces: FR-01, FR-04, FR-10, FR-13, FR-14, FR-18 (full map in [../project/traceability.md](../project/traceability.md)). BD21 and BD23 have no FR behind them; they are listed as untraced there.

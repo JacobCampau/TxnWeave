@@ -14,6 +14,7 @@ import {
 import type { MiscDoc } from "../../types/document";
 import FormShell from "./FormShell";
 import PaymentRows, { paymentToDraft, validatePayments, type PaymentDraft } from "./PaymentRows";
+import ImportantField from "./ImportantField";
 import TextField from "./TextField";
 import { useDocumentForm, type DocumentFormProps, type ValidationResult } from "./useDocumentForm";
 
@@ -24,6 +25,7 @@ interface MiscDraft {
     transaction_number: string;
     order_number: string;
     payments: PaymentDraft[];
+    important: boolean;
     notes: string;
 }
 
@@ -35,6 +37,7 @@ function emptyDraft(): MiscDraft {
         transaction_number: "",
         order_number: "",
         payments: [], // payments are optional on Misc
+        important: false,
         notes: "",
     };
 }
@@ -48,6 +51,7 @@ function toDraft(doc: MiscDoc): MiscDraft {
         transaction_number: doc.transaction_number ?? "",
         order_number: doc.order_number ?? "",
         payments: doc.payments.map(paymentToDraft),
+        important: doc.important,
         notes: doc.notes ?? "",
     };
 }
@@ -75,6 +79,7 @@ function validate(draft: MiscDraft): ValidationResult {
             transaction_number: optional(draft.transaction_number),
             order_number: optional(draft.order_number),
             payments,
+            important: draft.important,
             notes: optional(draft.notes),
         },
     };
@@ -113,6 +118,7 @@ export default function MiscForm({
                 label="Date"
                 required
                 placeholder="MM-DD-YYYY"
+                format="date"
                 maxLength={10}
                 value={draft.date}
                 onChange={(value) => setField("date", value)}
@@ -123,7 +129,7 @@ export default function MiscForm({
                 label="Time"
                 required
                 placeholder="HHMM"
-                numeric
+                format="time"
                 maxLength={4}
                 value={draft.time}
                 onChange={(value) => setField("time", value)}
@@ -132,7 +138,7 @@ export default function MiscForm({
             <TextField
                 id="misc-txn-number"
                 label="Transaction number"
-                numeric
+                format="digits"
                 maxLength={8}
                 value={draft.transaction_number}
                 onChange={(value) => setField("transaction_number", value)}
@@ -141,7 +147,7 @@ export default function MiscForm({
             <TextField
                 id="misc-order-number"
                 label="Online order number"
-                numeric
+                format="digits"
                 maxLength={8}
                 value={draft.order_number}
                 onChange={(value) => setField("order_number", value)}
@@ -152,6 +158,11 @@ export default function MiscForm({
                 onChange={(rows) => setField("payments", rows)}
                 errors={errors}
                 required={false}
+            />
+            <ImportantField
+                checked={draft.important}
+                onChange={(value) => setField("important", value)}
+                disabled={false}
             />
             <TextField
                 id="notes"

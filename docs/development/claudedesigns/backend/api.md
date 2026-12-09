@@ -1,6 +1,6 @@
 # Backend: API (investigations and documents)
 
-- **Status:** Agreed (from `backend-graphing-design.md` v3). Updated 2026-11-17 (user decisions): BD28 importance toggle, BD31 settings endpoints, BD32 rename rules. Updated 2026-11-23: import 422 `not_a_txnweave_file` (BD34); Resume is looked up on every open (D34). Updated 2026-11-24 (user decision): layout endpoints (BD36), position cleanup on delete and promotion (8.5, 8.6), all in [node-positions.md](node-positions.md).
+- **Status:** Agreed (from `backend-graphing-design.md` v3). Updated 2026-11-17 (user decisions): BD28 importance toggle, BD31 settings endpoints, BD32 rename rules. Updated 2026-11-23: import 422 `not_a_txnweave_file` (BD34); Resume is looked up on every open (D34). Updated 2026-11-24 (user decision): layout endpoints (BD36), position cleanup on delete and promotion (8.5, 8.6), all in [node-positions.md](node-positions.md). Updated 2026-12-09 (user decisions, found in testing): Gift Card bodies use typed history rows with a marked activation row (BD38, BD39); new behavior 2.13 and the Gift Card example.
 - **Scope:** The full HTTP surface under `/api`: the endpoint table (including graph, export and import rows, whose details live in their own docs), the error body, the Investigation entity and `InvestigationOut`, investigation behavior (create, list, resume, delete, retention), document create/update/delete rules and status codes, JSON examples, and the sensitive-data handling rules for requests, responses and logs.
 - **Master plan:** [../master-plan.md](../master-plan.md)
 - **Related:** [data-model.md](data-model.md) (`DocumentIn` / `DocumentOut` fields), [persistence.md](persistence.md) (commits, cascades, uniqueness check, BD7 retention), [relationship-resolution.md](relationship-resolution.md) (placeholders, `referenced_by`, promotion), [graph-output.md](graph-output.md) (`GraphOut`), [csv-save-load.md](csv-save-load.md) (export/import), [../ui/app-shell.md](../ui/app-shell.md) (StartDialog, Save/Load)
@@ -73,11 +73,13 @@ All paths are prefixed with `/api`. The app error body is `{"detail": {"code": "
 2.5 PUT or DELETE on a placeholder ID returns 409 `placeholder_not_editable`. Placeholders become real only through a POST.
 2.6 Every successful write updates `documents.updated_at` and `investigations.updated_at`, and commits immediately (B2).
 2.7 A Misc node with no references is valid and appears unconnected.
-2.8 A document may reference itself indirectly, for example a Transaction paid with gift card X where X's activation is that same Transaction. Both edges are produced.
+2.8 A document may reference itself indirectly, for example a Transaction paid with gift card X where X's activation row is that same Transaction. Both links are produced and both appear in `referenced_by`, but the graph draws them as one `activated` edge (BD43). *(Amended 2026-12-09; it said "Both edges are produced".)*
 
 2.11 Changing importance (PUT or the BD28 PATCH) is a document write. It follows 2.6 (updates `updated_at` and commits immediately).
 
 2.12 A POST or PUT that promotes a placeholder moves the placeholder's saved position to the saved document (BD37, 8.6). This step never makes the document write fail.
+
+2.13 **Gift Card bodies (BD38, BD39).** There is no `activation` object; sending one returns 422 (unknown field). `GiftCardActivationIn` and `GiftCardActivationOut` no longer exist. POST and PUT of a Gift Card return 422 when `history` is empty, when zero or more than one row has `activation: true`, when the activation row's `amount_cents` is negative, or when a row carries the number field of the other `type`. `store_number` is optional on both row types. The messages are in [data-model.md](data-model.md) and never contain a number. A Gift Card placeholder's `DocumentOut` may have history rows but never one marked `activation` (3.7).
 
 (2.9 and 2.10, amount and store validation, are in [data-model.md](data-model.md).)
 
@@ -110,6 +112,26 @@ All paths are prefixed with `/api`. The app error body is `{"detail": {"code": "
 }
 ```
 Its key tuple is `("00482913", "2026-03-14", "042", "")`.
+
+### `DocumentIn` (Gift Card, BD38, BD39)
+Activated in store, then spent on an online order and in a store. Amounts are card view (BD25).
+```json
+{
+  "type": "gift_card",
+  "gift_card_number": "6006491234567890123",
+  "history": [
+    {"type": "transaction", "transaction_number": "00482913", "order_number": null,
+     "date": "2026-03-14", "time": "14:05", "store_number": "042", "amount_cents": 5000, "activation": true},
+    {"type": "online_order", "transaction_number": null, "order_number": "88812345",
+     "date": "2026-03-20", "time": "09:30", "store_number": "017", "amount_cents": -2000, "activation": false},
+    {"type": "transaction", "transaction_number": "00490001", "order_number": null,
+     "date": "2026-04-02", "time": "11:10", "store_number": "051", "amount_cents": -3000, "activation": false}
+  ],
+  "notes": null,
+  "important": false
+}
+```
+Edges (BD40): Transaction `00482913` → card `activated`; card → Online Order `88812345` `used_in`; card → Transaction `00490001` `used_in`.
 
 ### Transaction placeholder `DocumentOut`
 ```json
@@ -145,6 +167,7 @@ Its key tuple is `("00482913", "2026-03-14", "042", "")`.
 - [ ] PATCH `{important: true}` on a saved document returns it marked and sets `has_unsaved_changes`. On a placeholder it returns 409. A body with any other field returns 422.
 - [ ] Rename trims the name, stores blank as `null`, rejects 201 characters with 422, and sets `has_unsaved_changes`.
 - [ ] Settings: GET on a fresh investigation returns the defaults with `is_default: true`. PUT then GET round-trips. DELETE returns the defaults.
+- [ ] The Gift Card example above returns 201, and GET returns its three rows in order with the same `type`, `activation` and amounts. Each 2.13 error case returns 422 with no card, transaction or order number in the body.
 
 ## Course requirements
 Traces: FR-01, FR-03 to FR-07, FR-09, FR-10, FR-11, FR-12, FR-13, FR-14 (full map in [../project/traceability.md](../project/traceability.md)). Section 6, B15 and BD8 have no FR behind them; they are listed as untraced. FR-23, FR-24 and FR-26 wait for the IAM design (Future, P1).

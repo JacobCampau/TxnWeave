@@ -1,17 +1,18 @@
-"""The graph payload (graph-output.md "GraphOut"): Cytoscape's element format (B12).
+"""The graph payload: Cytoscape's element format.
 
-Settings (colors and shapes) are not part of it (BD31). Full gift card numbers never appear in
-it: nodes carry only the masked `display_key` (B13).
+Settings (colors and shapes) are not part of it. Full gift card numbers never appear in
+it: nodes carry only the masked `display_key`.
 """
 
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
 from txnweave_api.schemas.common import DocumentStatus, DocumentType, MatchQuality
+from txnweave_api.schemas.layout import Position
 
-EdgeKind = Literal["activated", "used_in", "related"]  # BD6
+EdgeKind = Literal["activated", "used_in", "related"]
 
 
 class NodeData(BaseModel):
@@ -24,7 +25,7 @@ class NodeData(BaseModel):
     time: str | None
     store_number: str | None
     register_number: str | None  # transactions only
-    important: bool  # 4.3
+    important: bool
 
 
 class EdgeData(BaseModel):
@@ -36,12 +37,21 @@ class EdgeData(BaseModel):
     match: MatchQuality
     refs: list[str]
     ref_count: int
-    important: bool  # 4.4
+    important: bool
 
 
 class CyNode(BaseModel):
     data: NodeData
     classes: str
+    position: Position | None = None  # The saved spot, read natively by Cytoscape
+
+    @model_serializer(mode="wrap")
+    def _leave_out_missing_position(self, handler: SerializerFunctionWrapHandler) -> dict:
+        """A node with no saved position has no `position` key at all."""
+        out = handler(self)
+        if out.get("position") is None:
+            out.pop("position", None)
+        return out
 
 
 class CyEdge(BaseModel):

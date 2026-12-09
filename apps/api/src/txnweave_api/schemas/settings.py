@@ -1,4 +1,4 @@
-"""Investigation settings schemas (data-model.md "Investigation settings", BD29).
+"""Investigation settings schemas.
 
 Colors are palette token names, never hex. `InvestigationSettingsIn` is a full replacement:
 all four type styles and the edge color are required.
@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 NodeColorToken = Literal["ink", "slate", "mist", "rose", "crimson"]
-# Rose and mist fail 3:1 against the mist canvas, so they can't be edge colors (D27).
+# Rose and mist fail 3:1 against the mist canvas, so they can't be edge colors.
 EdgeColorToken = Literal["ink", "slate", "crimson"]
 NodeShape = Literal["ellipse", "rectangle", "round-rectangle", "triangle", "diamond", "hexagon", "octagon", "star"]
 
@@ -41,7 +41,7 @@ class InvestigationSettingsOut(InvestigationSettingsIn):
     is_default: bool  # true when the effective values equal the defaults
 
 
-# D9's styles, with ink as the important-edge color (BD29).
+# The default styles, with ink as the important-edge color.
 DEFAULT_SETTINGS = InvestigationSettingsIn(
     node_styles=NodeStyles(
         transaction=TypeStyle(color="slate", shape="ellipse"),

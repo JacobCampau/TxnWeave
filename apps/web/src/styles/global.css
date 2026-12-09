@@ -1,4 +1,4 @@
-/* Palette tokens (D19). Mirrors src/styles/palette.ts. */
+/* Palette tokens. Mirrors src/styles/palette.ts. */
 :root {
     --color-ink: #131313;
     --color-slate: #394249;
@@ -21,7 +21,7 @@ body,
 }
 
 body {
-    min-width: 1280px; /* D21: desktop only; narrower windows scroll horizontally (UI-20) */
+    min-width: 1280px; /* Desktop only; narrower windows scroll horizontally */
     font-family: system-ui, sans-serif;
     background: var(--color-mist);
     color: var(--text-on-light);
@@ -45,7 +45,7 @@ body {
     min-height: 0;
 }
 
-/* Top bar (D6): ink background, white text */
+/* Top bar: ink background, white text */
 .top-bar {
     display: flex;
     align-items: center;
@@ -89,7 +89,7 @@ body {
     margin-left: auto;
 }
 
-/* D30: the name is a button that turns into an input */
+/* The name is a button that turns into an input */
 .top-bar__name-button {
     padding: 4px 6px;
     font: inherit;
@@ -165,7 +165,7 @@ body {
     font-size: 14px;
 }
 
-/* Investigation page: mist graph canvas (D20) */
+/* Investigation page: mist graph canvas */
 .investigation-page {
     flex: 1;
     display: flex;
@@ -179,7 +179,7 @@ body {
     min-height: 0;
 }
 
-/* Investigation toolbar: slate, white text, 1px ink bottom border (color-system) */
+/* Investigation toolbar: slate, white text, 1px ink bottom border */
 .graph-toolbar {
     display: flex;
     align-items: center;
@@ -202,7 +202,7 @@ body {
     outline-color: var(--color-mist);
 }
 
-/* PropertyPanel drawer: slate, white text, 1px ink left border (color-system) */
+/* PropertyPanel drawer: slate, white text, 1px ink left border */
 .property-panel {
     width: 340px;
     flex-shrink: 0;
@@ -290,7 +290,7 @@ body {
     inset: 0;
 }
 
-/* UI-4: centered over the (empty) graph */
+/* Centered over the (empty) graph */
 .graph-empty {
     position: absolute;
     inset: 0;
@@ -306,7 +306,7 @@ body {
     pointer-events: auto;
 }
 
-/* Empty state: black italic 20px (D23) */
+/* Empty state: black italic 20px */
 .empty-state {
     font-size: 20px;
     font-style: italic;
@@ -337,14 +337,14 @@ body {
     color: var(--text-on-dark);
 }
 
-/* Destructive button (Delete, Discard): rose, black text, 1px ink border (color-system) */
+/* Destructive button (Delete, Discard): rose, black text, 1px ink border */
 .button--destructive {
     background: var(--color-rose);
     color: var(--text-on-light);
     border: 1px solid var(--color-ink);
 }
 
-/* Disabled button: mist, dashed slate border, never transparent (color-system) */
+/* Disabled button: mist, dashed slate border, never transparent */
 .button--disabled,
 .button:disabled {
     background: var(--color-mist);
@@ -353,7 +353,7 @@ body {
     cursor: not-allowed;
 }
 
-/* Document list (UI-10, UI-11) */
+/* Document list */
 .document-list__header {
     display: flex;
     align-items: center;
@@ -382,7 +382,7 @@ body {
     list-style: none;
 }
 
-/* List item (normal): slate, white text, 1px ink divider (color-system).
+/* List item (normal): slate, white text, 1px ink divider.
    Each item is a button, so the browser's button look is reset here. */
 .document-list__item {
     display: flex;
@@ -399,12 +399,12 @@ body {
     cursor: pointer;
 }
 
-/* List item (selected): ink background (color-system) */
+/* List item (selected): ink background */
 .document-list__item--selected {
     background: var(--color-ink);
 }
 
-/* List item (incomplete): 4px rose left border plus the "Incomplete" badge (color-system).
+/* List item (incomplete): 4px rose left border plus the "Incomplete" badge.
    Keeps its normal or selected background. */
 .document-list__item--incomplete {
     border-left: 4px solid var(--color-rose);
@@ -424,10 +424,24 @@ body {
     font-weight: 700;
 }
 
-/* "Incomplete" badge: rose, black text (color-system) */
+/* "Incomplete" badge: rose, black text */
 .badge--incomplete {
     background: var(--color-rose);
     color: var(--text-on-light);
+}
+
+/* "Important" badge: ink, white text, 1px mist border so it shows on slate and ink items */
+.badge--important {
+    background: var(--color-ink);
+    color: var(--text-on-dark);
+    border: 1px solid var(--color-mist);
+}
+
+/* A checkbox with its label on the same line (the form's Important field) */
+.checkbox-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 }
 
 /* The note above an incomplete node's form */
@@ -453,6 +467,48 @@ body {
     font-size: 13px;
 }
 
+/* The type icon sits on the type line, before the label */
+.document-list__type {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Type filters, "Incomplete only" and the sort */
+.document-list__controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 14px;
+}
+
+.document-list__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+.document-list__filters legend {
+    padding: 0;
+    margin-bottom: 4px;
+    font-weight: 700;
+}
+
+.document-list__filters label,
+.document-list__sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.document-list__sort select {
+    font: inherit;
+}
+
 .document-list__title {
     font-weight: 700;
     overflow-wrap: anywhere;
@@ -472,7 +528,7 @@ body {
     gap: 4px;
 }
 
-/* Text inputs / dropdowns: mist, black text, 1px slate border (color-system) */
+/* Text inputs / dropdowns: mist, black text, 1px slate border */
 .form-field__input {
     padding: 6px 8px;
     font: inherit;
@@ -481,7 +537,7 @@ body {
     border: 1px solid var(--color-slate);
 }
 
-/* Input in error: 2px crimson border plus a black "Error:" message (color-system) */
+/* Input in error: 2px crimson border plus a black "Error:" message */
 .form-field__input--error {
     border: 2px solid var(--color-crimson);
 }
@@ -499,7 +555,7 @@ body {
     color: var(--text-on-light);
 }
 
-/* Repeatable rows: payments, activation and gift card history (D16, UI-16) */
+/* Repeatable rows: payments, activation and gift card history */
 .repeat-section {
     display: flex;
     flex-direction: column;
@@ -522,6 +578,31 @@ body {
     align-self: center;
 }
 
+/* Gift Card history: a fixed left column for the Activation radios (D39), so the radio and
+   the row's fields never push each other around. The fields wrap in their own area. */
+.history-row {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+}
+
+.history-row--header {
+    font-weight: 700;
+}
+
+.history-row__activation {
+    display: flex;
+    justify-content: center;
+}
+
+.history-row__fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+}
+
 .repeat-section__footer {
     display: flex;
     align-items: center;
@@ -542,7 +623,7 @@ body {
     margin-left: auto;
 }
 
-/* Dialogs: mist, black text, 1px ink border; backdrop is ink at 70% (color-system, D22).
+/* Dialogs: mist, black text, 1px ink border; backdrop is ink at 70%.
    The backdrop spells out ink's RGB value because ::backdrop can't always read :root tokens. */
 .confirm-dialog {
     max-width: 480px;
@@ -565,7 +646,7 @@ body {
     gap: 8px;
 }
 
-/* Investigation settings page (D26): mist background, one centered 720px column */
+/* Investigation settings page: mist background, one centered 720px column */
 .settings-page {
     flex: 1;
     overflow-y: auto;
@@ -579,7 +660,7 @@ body {
     margin: 0 auto;
 }
 
-/* API error banner: crimson, white text; Retry is ink with white text (color-system) */
+/* API error banner: crimson, white text; Retry is ink with white text */
 .api-error-banner {
     display: flex;
     align-items: center;
@@ -598,7 +679,7 @@ body {
     outline-color: var(--color-mist);
 }
 
-/* Appearance table on the Investigation settings page (D27). Colors come from the tokens. */
+/* Appearance table on the Investigation settings page. Colors come from the tokens. */
 .appearance-table {
     width: 100%;
     border-collapse: collapse;
@@ -650,7 +731,7 @@ body {
     }
 }
 
-/* Toasts (UI-18): bottom-right. Success slate, error crimson, white text, 1px ink border */
+/* Toasts: bottom-right. Success slate, error crimson, white text, 1px ink border */
 .toast-region {
     position: fixed;
     right: 16px;
@@ -692,7 +773,7 @@ body {
     outline-color: var(--color-mist);
 }
 
-/* StartDialog (UI-1, UI-30) */
+/* StartDialog */
 .start-dialog {
     width: 480px;
 }
@@ -720,7 +801,7 @@ body {
     box-sizing: border-box;
 }
 
-/* LoadReportDialog (UI-17) */
+/* LoadReportDialog */
 .load-report {
     width: 560px;
 }
@@ -729,4 +810,47 @@ body {
     max-height: 320px;
     overflow-y: auto;
     padding-left: 18px;
+}
+
+/* "No documents match" with its "Clear search and filters" button */
+.document-list__no-match {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+/* The PropertyPanel's Important checkbox */
+.property-panel__important {
+    margin: 12px 0;
+}
+
+/* The legend overlay, bottom-left on the canvas. The PropertyPanel is on the right. */
+.graph-legend-overlay {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    pointer-events: none; /* never blocks dragging or clicking the graph */
+}
+
+.graph-legend {
+    display: block;
+}
+
+/* ExportDialog is not modal, so the graph behind it stays visible while it re-arranges.
+   It sits in the top-right corner, below the toolbar. */
+.export-dialog {
+    position: fixed;
+    inset: 120px 24px auto auto;
+    margin: 0;
+    z-index: 10;
+}
+
+.export-dialog__orientation {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 0 12px;
+    border: none;
+    padding: 0;
 }

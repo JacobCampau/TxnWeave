@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Errors } from "../../documents/fieldRules";
 import type { NewDocument } from "../../types/document";
 
@@ -30,13 +30,13 @@ interface UseDocumentFormOptions<Draft> {
     validate: (draft: Draft) => ValidationResult;
     onSave: SaveHandler;
     onDirtyChange: (dirty: boolean) => void;
-    // An incomplete node: its missing required fields show as errors straight away (UI-12), and
-    // Save is always enabled, because saving it is what promotes it (UI-34).
+    // An incomplete node: its missing required fields show as errors straight away, and
+    // Save is always enabled, because saving it is what promotes it.
     isPlaceholder: boolean;
 }
 
 // Shared state for the four document forms. A form keeps its fields as typed text
-// (the "draft") and only converts them to a document when Save passes validation (UI-13).
+// (the "draft") and only converts them to a document when Save passes validation.
 // Returns `shell`, the props for FormShell.
 export function useDocumentForm<Draft>({
     initialDraft,
@@ -47,14 +47,48 @@ export function useDocumentForm<Draft>({
 }: UseDocumentFormOptions<Draft>) {
     const [draft, setDraft] = useState<Draft>(initialDraft);
     // The draft as it was last saved (or as the form opened). Comparing against it tells us
-    // whether there are unsaved changes (UI-14, UI-34).
+    // whether there are unsaved changes.
     const [baseline, setBaseline] = useState<Draft>(draft);
     const [errors, setErrors] = useState<Errors>(() => (isPlaceholder ? validate(draft).errors : {}));
-    // An error from the server, such as a duplicate key (B14).
+    // An error from the server, such as a duplicate key.
     const [formError, setFormError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
+    // The fields the user has left at least once. Their errors follow the draft from then on,
+    // so a message appears on blur and goes away as soon as the value is fixed.
+    const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
+
     const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+
+    // `validate` may be a new function on every render, so it is read through a ref instead of
+    // being an effect dependency (that would re-run the effect on every render).
+    const validateRef = useRef(validate);
+    validateRef.current = validate;
+
+    // Re-check the touched fields whenever the draft changes. This runs after the change is
+    // applied, so a time padded on blur ("900" -> "0900") is checked with its padded value.
+    // Errors of untouched fields (from Save, or an incomplete node's start) are left alone.
+    useEffect(() => {
+        if (touched.size === 0) return;
+        const fresh = validateRef.current(draft).errors;
+        setErrors((prev) => {
+            const next = { ...prev };
+            let changed = false;
+            for (const id of touched) {
+                if (fresh[id] !== next[id]) {
+                    changed = true;
+                    if (fresh[id]) next[id] = fresh[id];
+                    else delete next[id];
+                }
+            }
+            return changed ? orderLike(fresh, next) : prev;
+        });
+    }, [draft, touched]);
+
+    function touchField(id: string) {
+        if (id === "" || touched.has(id)) return;
+        setTouched((prev) => new Set(prev).add(id));
+    }
 
     // Tell the page whenever the form becomes dirty or clean...
     useEffect(() => {
@@ -75,7 +109,7 @@ export function useDocumentForm<Draft>({
         if (!result.doc) {
             setErrors(result.errors);
             setFormError(null);
-            // Move focus to the first invalid field (UI-13). Errors are keyed by element id,
+            // Move focus to the first invalid field. Errors are keyed by element id,
             // in field order.
             const firstId = Object.keys(result.errors)[0];
             if (firstId) {
@@ -101,7 +135,21 @@ export function useDocumentForm<Draft>({
         formError,
         saveDisabled: saving || (!isDirty && !isPlaceholder),
         onSave: () => void save(),
+        onFieldBlur: touchField,
     };
 
     return { draft, setField, errors, shell };
+}
+
+// Puts the errors back in field order (the order `validate` reports them), so the summary and
+// "focus the first invalid field" still follow the form from top to bottom.
+function orderLike(fresh: Errors, errors: Errors): Errors {
+    const ordered: Errors = {};
+    for (const id of Object.keys(fresh)) {
+        if (errors[id]) ordered[id] = errors[id];
+    }
+    for (const [id, message] of Object.entries(errors)) {
+        if (!(id in ordered)) ordered[id] = message;
+    }
+    return ordered;
 }

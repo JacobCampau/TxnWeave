@@ -2,7 +2,7 @@ import type { ElementDefinition } from "cytoscape";
 import type { EdgeKind, GraphOut, NodeData } from "../types/graph";
 
 // Turns the backend's graph into Cytoscape elements. The backend already decided the nodes,
-// edges and classes (B12); this file only adds the label text (graph-output.md split).
+// edges and classes; this file only adds the label text.
 
 const EDGE_LABELS: Record<EdgeKind, string> = {
     activated: "activated",
@@ -10,7 +10,7 @@ const EDGE_LABELS: Record<EdgeKind, string> = {
     related: "related",
 };
 
-// Primary ID (investigation-page.md "Node labels"): TXN 12345678, GC …1234, ORD 87654321,
+// Primary ID: TXN 12345678, GC …1234, ORD 87654321,
 // or the Misc node's name.
 function baseLabel(data: NodeData): string {
     switch (data.node_type) {
@@ -28,7 +28,7 @@ function baseLabel(data: NodeData): string {
 export function toElements(graph: GraphOut): ElementDefinition[] {
     const { nodes, edges } = graph.elements;
 
-    // Transaction numbers used by two or more visible nodes get a store suffix (F1).
+    // Transaction numbers used by two or more visible nodes get a store suffix.
     const seen = new Map<string, number>();
     for (const node of nodes) {
         if (node.data.node_type === "transaction") {
@@ -45,7 +45,10 @@ export function toElements(graph: GraphOut): ElementDefinition[] {
         if (data.status === "incomplete") {
             label += " (incomplete)";
         }
-        return { group: "nodes", data: { ...data, label }, classes: node.classes };
+        // A saved position goes on the element itself, where Cytoscape reads it.
+        const element: ElementDefinition = { group: "nodes", data: { ...data, label }, classes: node.classes };
+        if (node.position) element.position = { ...node.position };
+        return element;
     });
 
     const edgeElements = edges.map(

@@ -1,4 +1,4 @@
-"""Investigation schemas (api.md "Investigation entity", BD32)."""
+"""Investigation schemas."""
 
 import datetime as dt
 from typing import Annotated
@@ -27,4 +27,4 @@ class InvestigationOut(BaseModel):
     last_exported_at: dt.datetime | None
     document_count: int  # saved documents
     incomplete_count: int  # placeholders
-    has_unsaved_changes: bool  # B16
+    has_unsaved_changes: bool

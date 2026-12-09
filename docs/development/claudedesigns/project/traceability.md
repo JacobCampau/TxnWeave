@@ -1,6 +1,6 @@
 # Project: Design-to-Requirement Traceability
 
-- **Status:** Agreed (P2, user decision 2026-11-17). Updated 2026-11-24: rows for csv-save-load 5.10 (column layout). This map is maintained by whoever adds or changes a design element: every new decision, behavior or component gets a row here in the same change.
+- **Status:** Agreed (P2, user decision 2026-11-17). Updated 2026-11-24: rows for csv-save-load 5.10 (column layout). Updated 2026-12-09: rows for typed Gift Card history rows and the activation row (BD38 to BD42, D39, UI-39, api 2.13, graph 4.6, csv 5.11); then the same day, order-row store and `pickup_store_number` prefill (BD38 amended, 3.7) and the D17 / B8 `HHMM` correction; then BD43 (one edge per pair) and the D39 Activation-column layout. This map is maintained by whoever adds or changes a design element: every new decision, behavior or component gets a row here in the same change.
 - **Master plan:** [../master-plan.md](../master-plan.md) (P2)
 - **Related:** [requirements.md](requirements.md) (FR → design, the reverse direction)
 
@@ -25,7 +25,8 @@
 | Element | FR / UC |
 |---|---|
 | B14, BD1, BD26 | FR-03 to FR-05, FR-12 |
-| BD5, BD17 | FR-04 |
+| BD5, BD17 (superseded by BD38, BD39) | FR-04 |
+| BD38, BD39, `GiftCardHistoryEntry`, `HistoryRowType`, Gift Card validation table | FR-04, FR-05, FR-12, UC02 |
 | BD16 | FR-03, FR-05, FR-06 |
 | BD24 (titles) | UC02, FR-07 |
 | BD29, settings types | FR-13, UC08 |
@@ -40,6 +41,7 @@
 | BD7 | FR-01 |
 | BD30, `important` column | FR-13, FR-14 |
 | Indexes | FR-08 |
+| `gift_cards` without activation columns, `gift_card_history_entries` `type` / `order_number` / `is_activation` and CHECK (BD38, BD39), one-time reset note | FR-04, FR-12 |
 
 ## backend/api.md
 | Element | FR / UC |
@@ -54,6 +56,7 @@
 | 2.6 | FR-18 |
 | 2.7 | FR-06 |
 | 2.8 | FR-08 |
+| 2.13 (Gift Card bodies), Gift Card example | FR-04, FR-12 |
 
 ## backend/relationship-resolution.md
 | Element | FR / UC |
@@ -62,6 +65,9 @@
 | B4, B5, BD2, BD3, BD14, BD15, BD18, 3.5 to 3.8 (incomplete nodes) | FR-08 (weak) |
 | BD19 | FR-08 (scope limit) |
 | 3.14 (money flip) | FR-03, FR-04 |
+| BD40 (R1 and R2a for typed rows, order rows by number) | FR-08 (sources: FR-04, FR-05) |
+| BD43 (one edge per related pair, kind priority, 3.9 and 3.11 as amended) | FR-08, FR-02 |
+| BD41 (order payment prefills Gift Card history, store from `pickup_store_number`), 3.7 Online Order rows (including `pickup_store_number` from an order row's store) | FR-08 (weak), FR-04, FR-05 |
 
 ## backend/graph-output.md
 | Element | FR / UC |
@@ -71,6 +77,8 @@
 | Classes | FR-02, FR-21 |
 | 4.3, 4.4 | FR-14, FR-15, UC06, UC07 |
 | 4.5 (node `position`) | FR-10, FR-18 (weak) |
+| 4.6 (Online Order → Gift Card `activated`, gift card node date from the activation row) | FR-02, FR-04, FR-08 |
+| 4.1 as amended (at most one edge between two nodes, BD43), edge `id`/`refs`/`ref_count` wording | FR-02, FR-08 |
 
 ## backend/node-positions.md
 | Element | FR / UC |
@@ -91,6 +99,8 @@
 | 5.6 to 5.8, `ImportReport` | FR-11, FR-19, FR-22 |
 | 5.10 column layout (row 2 name row, section order, column headers, ref numbering) | FR-11, UC04, UC05 |
 | 5.10 import parsing (headers by name, missing required column, `unknown_section`, rows before the first section) | FR-11, FR-19, UC05 |
+| BD42 (format version 2), 5.7 Gift Card rules, `invalid_activation` | FR-04, FR-11, FR-19, UC04, UC05 |
+| 5.11 (version 1 files upgraded on load) | FR-11, FR-19, UC05 |
 
 ## backend/build-plan.md
 Each step carries its FRs in the step table. Step 10 has none (see Untraced).
@@ -130,7 +140,7 @@ Each step carries its FRs in the step table. Step 10 has none (see Untraced).
 | D11 | FR-02 |
 | D31, UI-26 | FR-14, FR-15, UC06, UC07 |
 | UI-4, UI-5, UI-8, `InvestigationPage`, `GraphCanvas`, `graphMapper.ts` | FR-02, FR-10 |
-| UI-6, `PropertyPanel` | FR-09, FR-14, UC03 |
+| UI-6, `PropertyPanel` (including Gift Card history rows and the Activation label) | FR-09, FR-14, UC03, FR-04 |
 | UI-7, `GraphToolbar`, `ExportDialog`, Legend | FR-10, FR-17, FR-21, UC09 |
 | UI-29, `cytoscapeConfig.ts` | FR-13, UC08 |
 | D36, UI-32 (export orientation preview) | FR-17, UC09 |
@@ -144,13 +154,14 @@ Each step carries its FRs in the step table. Step 10 has none (see Untraced).
 | D14, UI-14 | FR-07, FR-12 |
 | D15, UI-15 | FR-07 |
 | D16, UI-10, UI-16 | FR-03 to FR-06 |
-| D17, D18, D25, UI-13, input components | FR-12 |
+| D17 (corrected 2026-12-09: military time `HHMM`), D18, D25, UI-13, input components | FR-12 |
 | UI-12 | FR-07, FR-08 (weak) |
 | D32, UI-27 | FR-14, UC06 |
 | D33, UI-28, `DocumentList`, `documentSearch.ts` | FR-16, UC02 |
 | `NodeEditor` | FR-03 to FR-07, FR-12 |
 | UI-34 (Save disabled with no changes) | FR-07, FR-12 |
 | UI-35 (delete details) | FR-07, UC02 |
+| D39, UI-39 (Gift Card history rows: Activation radio in a fixed left column with one header, Type select) | FR-04, FR-12, UC02 |
 
 ## ui/settings-page.md
 | Element | FR / UC |

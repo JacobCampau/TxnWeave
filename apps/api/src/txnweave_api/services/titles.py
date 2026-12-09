@@ -1,7 +1,7 @@
-"""Display titles (data-model "title", BD24). Shared by saved documents and placeholders.
+"""Display titles. Shared by saved documents and placeholders.
 
 Any part that isn't known (a blank register, or a placeholder's missing date or store) is left
-out together with its " · " separator. Card numbers only ever show their last 4 digits (B13).
+out together with its " · " separator. Card numbers only ever show their last 4 digits.
 """
 
 from datetime import date

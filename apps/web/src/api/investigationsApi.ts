@@ -1,7 +1,7 @@
 import type { Investigation } from "../types/investigation";
 import { request } from "./client";
 
-// Newest first: the first one is "Resume last session" (api.md 1.2).
+// Newest first: the first one is "Resume last session".
 export function listInvestigations(): Promise<Investigation[]> {
     return request("/investigations");
 }
@@ -11,7 +11,7 @@ export function createInvestigation(name: string | null = null): Promise<Investi
     return request("/investigations", { method: "POST", body: JSON.stringify({ name }) });
 }
 
-// Rename (D30, BD32): trimmed by the backend; blank becomes null.
+// Rename: trimmed by the backend; blank becomes null.
 export function renameInvestigation(id: number, name: string | null): Promise<Investigation> {
     return request(`/investigations/${id}`, { method: "PATCH", body: JSON.stringify({ name }) });
 }
@@ -20,7 +20,7 @@ export function getInvestigation(id: number): Promise<Investigation> {
     return request(`/investigations/${id}`);
 }
 
-// Cascades to the investigation's documents and settings (api.md 1.3, 1.6).
+// Cascades to the investigation's documents and settings.
 export function deleteInvestigation(id: number): Promise<void> {
     return request(`/investigations/${id}`, { method: "DELETE" });
 }

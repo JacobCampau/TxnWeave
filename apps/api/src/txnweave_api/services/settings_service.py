@@ -1,4 +1,4 @@
-"""Investigation settings: get with defaults, replace, reset (api.md section 7, BD29 to BD31)."""
+"""Investigation settings: get with defaults, replace, reset."""
 
 from sqlalchemy.orm import Session
 
@@ -28,7 +28,7 @@ def _from_row(row: models.InvestigationSettings) -> InvestigationSettingsIn:
 
 
 def find_clashes(settings: InvestigationSettingsIn) -> list[str]:
-    """The document types that share a (color, shape) pair with another type (BD29)."""
+    """The document types that share a (color, shape) pair with another type."""
     by_style: dict[tuple[str, str], list[str]] = {}
     for doc_type in DOCUMENT_TYPES:
         style: TypeStyle = getattr(settings.node_styles, doc_type)
@@ -37,7 +37,7 @@ def find_clashes(settings: InvestigationSettingsIn) -> list[str]:
 
 
 def get_settings(session: Session, investigation_id: int) -> InvestigationSettingsOut:
-    """Never fails because no row exists: no row means the defaults (7.1)."""
+    """Never fails because no row exists: no row means the defaults."""
     require_investigation(session, investigation_id)
     row = session.get(models.InvestigationSettings, investigation_id)
     return _to_out(_from_row(row) if row else DEFAULT_SETTINGS)
@@ -46,7 +46,7 @@ def get_settings(session: Session, investigation_id: int) -> InvestigationSettin
 def replace_settings(
     session: Session, investigation_id: int, data: InvestigationSettingsIn
 ) -> InvestigationSettingsOut:
-    """Create or replace the row (7.2). Settings are exported (BD33), so this is a change."""
+    """Create or replace the row. Settings are exported, so this is a change."""
     investigation = require_investigation(session, investigation_id)
     clashes = find_clashes(data)
     if clashes:
@@ -68,7 +68,7 @@ def write_settings_row(
     session: Session, investigation: models.Investigation, data: InvestigationSettingsIn, now: str
 ) -> None:
     """Create or update the row without committing or checking distinctness. replace_settings
-    and the CSV import (which checks distinctness itself, 5.9) both use it. The investigation
+    and the CSV import (which checks distinctness itself) both use it. The investigation
     must already have its id (flushed)."""
     row = session.get(models.InvestigationSettings, investigation.id)
     if row is None:
@@ -83,7 +83,7 @@ def write_settings_row(
 
 
 def reset_settings(session: Session, investigation_id: int) -> InvestigationSettingsOut:
-    """Delete the row if there is one, and count that as a change (7.3)."""
+    """Delete the row if there is one, and count that as a change."""
     investigation = require_investigation(session, investigation_id)
     row = session.get(models.InvestigationSettings, investigation_id)
     if row is not None:

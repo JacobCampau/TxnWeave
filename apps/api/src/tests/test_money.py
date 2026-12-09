@@ -20,7 +20,7 @@ def test_transaction_view_flips_back():
     assert transaction_view(card_view(1234)) == 1234
 
 
-# ---- CSV money cells (csv-save-load 5.6 acceptance criteria) ----
+# ---- CSV money cells ----
 
 @pytest.mark.parametrize(
     "text, cents",
