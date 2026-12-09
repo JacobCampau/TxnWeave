@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { movableSet, startingSpots, type PlacementInput } from "../graph/placement";
 
-// D38 and UI-38 step 3, on plain data.
+// New-node placement, on plain data.
 function input(placed: Record<string, [number, number]>, newIds: string[], edges: [string, string][]): PlacementInput {
     const neighbors = new Map<string, string[]>();
     for (const [a, b] of edges) {

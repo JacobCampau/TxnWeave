@@ -56,7 +56,7 @@ interface PaymentRowsProps {
     required: boolean; // at least one row needed (Transaction, Online Order)
 }
 
-// Repeatable payment rows (D16, UI-16): type, card number (Gift Card only), amount,
+// Repeatable payment rows: type, card number (Gift Card only), amount,
 // Remove, "Add payment", and a running total.
 export default function PaymentRows({ rows, onChange, errors, required }: PaymentRowsProps) {
     function updateRow(key: number, changes: Partial<PaymentDraft>) {
@@ -64,7 +64,7 @@ export default function PaymentRows({ rows, onChange, errors, required }: Paymen
     }
 
     function changeType(key: number, type: PaymentType) {
-        // Leaving Gift Card clears the card number (UI-16).
+        // Leaving Gift Card clears the card number.
         updateRow(key, type === "gift_card" ? { type } : { type, gift_card_number: "" });
     }
 

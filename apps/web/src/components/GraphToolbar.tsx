@@ -8,15 +8,15 @@ interface GraphToolbarProps {
     hasNodes: boolean;
     showEdgeLabels: boolean;
     onToggleEdgeLabels: (show: boolean) => void;
-    onRelayout: () => void; // runs the full layout and saves it, after the UI-37 confirm
-    onExport: () => void; // opens ExportDialog (D36)
-    showLegend: boolean; // D37, off by default
+    onRelayout: () => void; // runs the full layout and saves it, after a confirm
+    onExport: () => void; // opens ExportDialog
+    showLegend: boolean; // off by default
     onToggleLegend: (show: boolean) => void;
 }
 
 const ZOOM_STEP = 1.25;
 
-// The Investigation toolbar (UI-7): slate with white text (color-system).
+// The Investigation toolbar: slate with white text.
 export default function GraphToolbar({
     cy,
     hasNodes,

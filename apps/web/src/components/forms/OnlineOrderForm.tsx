@@ -60,9 +60,18 @@ function toDraft(doc: OnlineOrderDoc): OnlineOrderDraft {
     };
 }
 
-// An incomplete Online Order: only its number is known (relationship-resolution 3.7).
+// An incomplete Online Order. Gift Card history rows naming it may have prefilled the placed
+// date, time and pickup store, and one gift card payment row each.
 function prefillToDraft(placeholder: OnlineOrderPlaceholder): OnlineOrderDraft {
-    return { ...emptyDraft(), order_number: placeholder.order_number };
+    return {
+        ...emptyDraft(),
+        order_number: placeholder.order_number,
+        placed_date: placeholder.placed_date ? toDisplayDate(placeholder.placed_date) : "",
+        placed_time: placeholder.placed_time ? fromTime24(placeholder.placed_time) : "",
+        pickup_store_number: placeholder.pickup_store_number ?? "",
+        payments:
+            placeholder.payments.length > 0 ? placeholder.payments.map(paymentToDraft) : [emptyPayment()],
+    };
 }
 
 function validate(draft: OnlineOrderDraft): ValidationResult {

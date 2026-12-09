@@ -1,7 +1,8 @@
-"""CSV Save and Load, checked against csv-save-load.md (acceptance criteria and 5.10)."""
+"""CSV Save and Load."""
 
 CARD = "6006491234567890123"
-MARKER = "TXNWEAVE_SAVE,format_version,1"
+MARKER = "TXNWEAVE_SAVE,format_version,2"
+V1_MARKER = "TXNWEAVE_SAVE,format_version,1"  # an older save file, upgraded on load
 
 
 def transaction(number="00482913", store="042", notes=None, important=False, payments=None):
@@ -15,8 +16,11 @@ def transaction(number="00482913", store="042", notes=None, important=False, pay
 def gift_card(history=()):
     return {
         "type": "gift_card", "gift_card_number": CARD,
-        "activation": {"transaction_number": "11112222", "date": "2026-03-01", "time": "09:41", "store_number": "042", "amount_cents": 5000},
-        "history": list(history),
+        "history": [
+            {"type": "transaction", "transaction_number": "11112222", "date": "2026-03-01", "time": "09:41",
+             "store_number": "042", "amount_cents": 5000, "activation": True},
+            *history,
+        ],
     }
 
 
@@ -38,8 +42,8 @@ def load(client, text: str, dry_run: bool, filename="case.csv"):
     )
 
 
-def minimal_file(*sections: str) -> str:
-    return "\n".join([MARKER, "investigation_name,Loaded case,exported_at,2026-11-24T15:30:00Z", *sections]) + "\n"
+def minimal_file(*sections: str, marker: str = MARKER) -> str:
+    return "\n".join([marker, "investigation_name,Loaded case,exported_at,2026-11-24T15:30:00Z", *sections]) + "\n"
 
 
 TXN_SECTION = "\nsection,transactions\nref,transaction_number,date,time,store_number,register_number,important,notes\n"
@@ -56,16 +60,17 @@ def test_export_follows_the_layout_and_cell_rules(client, investigation_id):
     assert response.headers["content-disposition"] == 'attachment; filename="untitled-investigation.csv"'
     text = response.content.decode("utf-8")
 
-    assert text.startswith("﻿" + MARKER)  # BOM, then the marker (5.1, BD12)
+    assert text.startswith("﻿" + MARKER)  # BOM, then the marker
     lines = text.lstrip("﻿").splitlines()
     assert lines[1].startswith("investigation_name,,exported_at,")
     assert "T1,00482913,03-14-2026,18:05,042,,false,'-not a formula" in lines  # escaped text
     assert "T1,gift_card,6006491234567890123,-12.50" in lines  # amounts are never escaped
-    assert "G1,6006491234567890123,11112222,03-01-2026,09:41,042,50.00,false," in lines
+    assert "G1,6006491234567890123,false," in lines
+    assert "G1,transaction,11112222,,03-01-2026,09:41,042,50.00,true" in lines  # the activation row
     assert lines[-5:] == [
         "transaction,slate,ellipse", "gift_card,crimson,round-rectangle", "online_order,ink,hexagon",
         "misc,rose,diamond", "important_edge,ink,",
-    ]  # settings last (BD33)
+    ]  # settings last
 
 
 def test_export_clears_unsaved_changes(client, investigation_id):
@@ -86,7 +91,7 @@ def test_round_trip_keeps_documents_importance_and_settings(client, investigatio
     iid = investigation_id
     client.patch(f"/api/investigations/{iid}", json={"name": "Store 042 ring"})
     add(client, iid, transaction(important=True, notes="=cmd"))
-    add(client, iid, gift_card(history=[{"transaction_number": "00482913", "date": "2026-03-14", "time": "18:05", "store_number": "042", "amount_cents": 1250}]))
+    add(client, iid, gift_card(history=[{"type": "transaction", "transaction_number": "00482913", "date": "2026-03-14", "time": "18:05", "store_number": "042", "amount_cents": 1250}]))
     styles = client.get(f"/api/investigations/{iid}/settings").json()
     styles["node_styles"]["misc"] = {"color": "slate", "shape": "star"}
     styles["important_edge_color"] = "crimson"
@@ -144,7 +149,7 @@ def test_round_trip_keeps_online_orders_and_misc(client, investigation_id):
 
 
 def test_file_without_marker_is_rejected_for_both_modes(client):
-    for text in ["", "ref,transaction_number\nT1,123\n", "TXNWEAVE_SAVE,format_version,2\n"]:
+    for text in ["", "ref,transaction_number\nT1,123\n", "TXNWEAVE_SAVE,format_version,3\n"]:
         for dry_run in (True, False):
             response = load(client, text, dry_run)
             assert response.status_code == 422
@@ -176,7 +181,7 @@ def test_blank_store_skips_the_row_and_its_payments(client):
     assert report["counts"] == {"rows_read": 4, "documents_imported": 1, "rows_skipped": 2}
 
     loaded = load(client, text, dry_run=False)
-    assert loaded.status_code == 201  # content problems never give an error status (5.8)
+    assert loaded.status_code == 201  # content problems never give an error status
     docs = client.get(f"/api/investigations/{loaded.json()['investigation']['id']}/documents").json()
     assert [d["transaction_number"] for d in docs] == ["00482914"]
     assert docs[0]["payments"][0]["amount_cents"] == -2550  # never flipped
@@ -189,6 +194,7 @@ def test_cell_problems_are_reported(client):
         "\nsection,gift_cards\nref,gift_card_number,activation_transaction_number,activation_date,activation_time,activation_store_number,activation_amount ($),important,notes\n"
         "G1,6.00649E+18,11112222,03-01-2026,09:41,042,-5.00,false,",
         "\nsection,mystery\na,b\n1,2",
+        marker=V1_MARKER,
     )
     problems = load(client, text, dry_run=True).json()["problems"]
     found = {(p["field"], p["code"]) for p in problems}
@@ -197,18 +203,116 @@ def test_cell_problems_are_reported(client):
     assert ("amount ($)", "invalid_format") in found  # 25.505 and 1e3
     assert ("parent_ref", "unknown_parent_ref") in found  # T9
     assert any(p["code"] == "unknown_section" and p["section"] == "mystery" for p in problems)
-    assert "6006" not in str(problems) and "E+18" not in str(problems)  # B13
+    assert "6006" not in str(problems) and "E+18" not in str(problems)
     # The ' prefix is stripped, so '3.00 is a valid amount for T2.
     assert not any(p["section"] == "payments" and p["row"] == 15 for p in problems)
 
 
-def test_negative_activation_is_out_of_range(client):
+def test_version_1_negative_activation_is_out_of_range(client):
     text = minimal_file(
         "\nsection,gift_cards\nref,gift_card_number,activation_transaction_number,activation_date,activation_time,activation_store_number,activation_amount ($),important,notes\n"
-        "G1,6006491234567890123,11112222,03-01-2026,09:41,042,-5.00,false,"
+        "G1,6006491234567890123,11112222,03-01-2026,09:41,042,-5.00,false,",
+        marker=V1_MARKER,
     )
     problems = load(client, text, dry_run=True).json()["problems"]
     assert [(p["field"], p["code"]) for p in problems] == [("activation_amount ($)", "out_of_range")]
+
+
+# ---- Gift Card history rows (format version 2) ----
+
+CARD_SECTION = "\nsection,gift_cards\nref,gift_card_number,important,notes\n"
+HISTORY_SECTION = "\nsection,gift_card_history\nparent_ref,type,transaction_number,order_number,date,time,store_number,amount ($),activation\n"
+
+
+def test_round_trip_keeps_order_history_rows_and_the_activation(client, investigation_id):
+    iid = investigation_id
+    add(client, iid, {
+        "type": "gift_card", "gift_card_number": CARD,
+        "history": [
+            {"type": "transaction", "transaction_number": "00482913", "date": "2026-03-14", "time": "14:05",
+             "store_number": "042", "amount_cents": -3000},
+            {"type": "online_order", "order_number": "88812345", "date": "2026-03-20", "time": "09:30",
+             "store_number": "017", "amount_cents": 5000, "activation": True},
+        ],
+    })
+    text = export(client, iid)
+    assert "G1,online_order,,88812345,03-20-2026,09:30,017,50.00,true" in text.splitlines()
+
+    loaded = load(client, text, dry_run=False).json()
+    assert loaded["report"]["format_version"] == 2 and loaded["report"]["problems"] == []
+    docs = client.get(f"/api/investigations/{loaded['investigation']['id']}/documents").json()
+    card = next(d for d in docs if d["type"] == "gift_card")
+    assert [(h["type"], h["activation"]) for h in card["history"]] == [("transaction", False), ("online_order", True)]
+
+
+def test_card_without_exactly_one_activation_row_is_skipped(client):
+    text = minimal_file(
+        CARD_SECTION + "G1,6006491234567890123,false,\nG2,6006491234567890456,false,\nG3,6006491234567890789,false,",
+        HISTORY_SECTION
+        + "G1,transaction,11112222,,03-01-2026,09:41,042,50.00,false\n"
+        + "G2,transaction,11112222,,03-01-2026,09:41,042,50.00,true\n"
+        + "G2,online_order,,88812345,03-20-2026,09:30,,5.00,yes",
+    )
+    report = load(client, text, dry_run=True).json()
+    activation = {p["row"]: p["message"] for p in report["problems"] if p["code"] == "invalid_activation"}
+    assert activation == {
+        6: "Gift card …0123 has no history row marked as the activation",
+        7: "Gift card …0456 has 2 history rows marked as the activation",
+        8: "Gift card …0789 has no history rows",
+    }
+    assert all(p["field"] == "activation" for p in report["problems"] if p["code"] == "invalid_activation")
+    skipped_children = [p for p in report["problems"] if p["code"] == "parent_skipped"]
+    assert len(skipped_children) == 3  # every history row of a skipped card
+    assert report["counts"]["documents_imported"] == 0
+    assert CARD not in str(report)
+
+
+def test_history_row_cell_rules(client):
+    text = minimal_file(
+        CARD_SECTION + "G1,6006491234567890123,false,",
+        HISTORY_SECTION
+        + "G1,transaction,11112222,,03-01-2026,09:41,042,50.00,true\n"
+        + "G1,refund,11112222,,03-01-2026,09:41,042,1.00,false\n"  # unknown type
+        + "G1,online_order,11112222,88812345,03-20-2026,09:30,,1.00,false\n"  # the other type's number
+        + "G1,online_order,,88812345,03-20-2026,09:30,017,-1.00,maybe",  # unreadable flag: read as false
+    )
+    report = load(client, text, dry_run=True).json()
+    found = {(p["row"], p["field"], p["code"], p["severity"]) for p in report["problems"]}
+    assert (11, "type", "invalid_format", "error") in found
+    assert (12, "transaction_number", "invalid_format", "error") in found
+    assert (13, "activation", "invalid_format", "warning") in found
+    assert report["counts"]["documents_imported"] == 1  # rows 10 and 13 are enough for the card
+
+
+def test_version_1_file_is_upgraded_on_load(client):
+    text = minimal_file(
+        "\nsection,gift_cards\nref,gift_card_number,activation_transaction_number,activation_date,activation_time,activation_store_number,activation_amount ($),important,notes\n"
+        "G1,6006491234567890123,11112222,03-01-2026,09:41,042,50.00,true,",
+        "\nsection,gift_card_history\nparent_ref,transaction_number,date,time,store_number,amount ($)\n"
+        "G1,00482913,03-14-2026,18:05,042,12.50",
+        marker=V1_MARKER,
+    )
+    loaded = load(client, text, dry_run=False).json()
+    assert loaded["report"]["format_version"] == 1 and loaded["report"]["problems"] == []
+    docs = client.get(f"/api/investigations/{loaded['investigation']['id']}/documents").json()
+    card = next(d for d in docs if d["type"] == "gift_card")
+    assert card["important"] is True
+    assert [(h["type"], h["transaction_number"], h["amount_cents"], h["activation"]) for h in card["history"]] == [
+        ("transaction", "11112222", 5000, True),
+        ("transaction", "00482913", 1250, False),
+    ]
+    # The next save is version 2.
+    assert export(client, loaded["investigation"]["id"]).lstrip("﻿").startswith(MARKER)
+
+
+def test_version_1_missing_activation_date_is_reported_on_the_card_row(client):
+    text = minimal_file(
+        "\nsection,gift_cards\nref,gift_card_number,activation_transaction_number,activation_date,activation_time,activation_store_number,activation_amount ($),important,notes\n"
+        "G1,6006491234567890123,11112222,,09:41,042,,false,",
+        marker=V1_MARKER,
+    )
+    problems = load(client, text, dry_run=True).json()["problems"]
+    assert [(p["section"], p["field"], p["code"]) for p in problems] == [("gift_cards", "activation_date", "missing_required")]
 
 
 def test_duplicate_key_keeps_the_first_row(client):

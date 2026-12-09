@@ -1,7 +1,7 @@
-"""The CSV import report (csv-save-load.md "ImportReport").
+"""The CSV import report.
 
-A report exists only for files with a valid marker (BD34). Messages never hold more than the
-last 4 digits of a card number (B13).
+A report exists only for files with a valid marker. Messages never hold more than the
+last 4 digits of a card number.
 """
 
 from typing import Literal
@@ -17,6 +17,7 @@ ProblemCode = Literal[
     "duplicate_key",
     "unknown_parent_ref",
     "parent_skipped",
+    "invalid_activation",
     "invalid_setting",
     "indistinct_styles",
     "unknown_section",
@@ -39,7 +40,7 @@ class ImportCounts(BaseModel):
 
 
 class ImportReport(BaseModel):
-    format_version: int = 1
+    format_version: int  # the version read from the file's marker: 1 or 2
     counts: ImportCounts
     problems: list[ImportProblem]
 

@@ -1,4 +1,4 @@
-// The five palette colors (D19). Cytoscape styles read them from here.
+// The five palette colors. Cytoscape styles read them from here.
 // global.css mirrors them as CSS custom properties. No other file may hold a hex color.
 export const palette = {
     ink: "#131313",

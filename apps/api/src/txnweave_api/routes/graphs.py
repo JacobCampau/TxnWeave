@@ -1,4 +1,4 @@
-"""Graph endpoint (api.md "Endpoints", graph-output.md). Thin: the work is in graph_service."""
+"""Graph endpoint. Thin: the work is in graph_service."""
 
 from fastapi import APIRouter
 

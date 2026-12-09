@@ -1,14 +1,15 @@
-"""Relationship resolution (relationship-resolution.md, section 3).
+"""Relationship resolution.
 
-A pure function (B11) over every saved document of one investigation. It finds every
-reference (rules R1-R6), matches each against the saved documents, turns the references that
+A pure function over every saved document of one investigation. It finds every
+reference, matches each against the saved documents, turns the references that
 match nothing into placeholders (incomplete nodes) with prefilled fields, and works out which
 documents reference each document (`referenced_by`). Nothing here touches the database, and
-nothing is stored: this runs on every read (B4).
+nothing is stored: this runs on every read.
 """
 
+import datetime as dt
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -26,14 +27,14 @@ from txnweave_api.services.money import card_view, transaction_view
 from txnweave_api.services.titles import gift_card_title, online_order_title, transaction_title
 
 Match = Literal["exact", "ambiguous"]
-Kind = Literal["activated", "used_in", "related"]  # table 3.2, BD6
+Kind = Literal["activated", "used_in", "related"]
 Ref = Literal["gift_card_activation", "gift_card_history", "payment", "misc_reference"]
 
 
 @dataclass(frozen=True)
 class Link:
-    """`source_id` references `target_id`. The graph step (build-plan step 7) turns these into
-    edges, using `kind` for the edge direction in table 3.2."""
+    """`source_id` references `target_id`. graph_service turns these into
+    edges, using `kind` for the edge direction."""
 
     source_id: str
     target_id: str
@@ -51,8 +52,8 @@ class Resolution:
 
 @dataclass
 class _TransactionReference:
-    """A reference to a Transaction (R1 activation, R2a history entry, R5 Misc).
-    `time` and `payment` are what it can prefill on a Transaction placeholder (3.7)."""
+    """A reference to a Transaction (a Gift Card history row, activation or not, or a Misc).
+    `time` and `payment` are what it can prefill on a Transaction placeholder."""
 
     key: TxnRef
     source: AnyDocumentOut
@@ -65,8 +66,9 @@ class _TransactionReference:
 
 @dataclass
 class _NumberReference:
-    """A reference by number to a Gift Card (R2b, R3, R4) or an Online Order (R6).
-    `history` is what it can prefill on a Gift Card placeholder (3.7)."""
+    """A reference by number to a Gift Card or an Online Order.
+    `history` is what it can prefill on a Gift Card placeholder. `date`, `time`, `store` and
+    `payment` are what a Gift Card's order history row can prefill on an Online Order placeholder."""
 
     number: str
     source: AnyDocumentOut
@@ -74,6 +76,10 @@ class _NumberReference:
     kind: Kind
     ref: Ref
     history: GiftCardHistoryEntryOut | None = None
+    date: dt.date | None = None
+    time: str | None = None
+    store: str | None = None
+    payment: PaymentOut | None = None
 
 
 @dataclass
@@ -90,7 +96,14 @@ def _source_then_row(ref: _TransactionReference | _NumberReference) -> tuple[int
     return (_id_order(ref.source), ref.row)
 
 
-# ---- 3.2: find every reference ----
+def _agreed(values: Iterable[object]) -> object | None:
+    """A placeholder's single-value field is prefilled only when every reference that gives a
+    value gives the same one. References that give none (None) are ignored."""
+    given = {value for value in values if value is not None}
+    return next(iter(given)) if len(given) == 1 else None
+
+
+# ---- Find every reference ----
 
 
 def _collect_references(
@@ -101,20 +114,32 @@ def _collect_references(
     order_refs: list[_NumberReference] = []
 
     def add_payment_card_refs(doc: AnyDocumentOut, payments: list[PaymentOut]) -> None:
-        # R2b, R3, R4: a gift card payment row references that card. Only a Transaction's
-        # payment can prefill card history (BD17: history entries reference transactions only).
+        # A gift card payment row references that card. A Transaction's or an Online Order's
+        # payment also prefills a history row on the card, sign flipped. A Misc can't be a
+        # history row, so its payment prefills nothing.
         for row, payment in enumerate(payments):
             if payment.type != "gift_card" or not payment.gift_card_number:
                 continue
             history = None
-            if isinstance(doc, TransactionOut) and payment.amount_cents is not None:
-                history = GiftCardHistoryEntryOut(
-                    transaction_number=doc.transaction_number,
-                    date=doc.date,
-                    time=doc.time,
-                    store_number=doc.store_number,
-                    amount_cents=card_view(payment.amount_cents),  # BD25 flip
-                )
+            if payment.amount_cents is not None:
+                if isinstance(doc, TransactionOut):
+                    history = GiftCardHistoryEntryOut(
+                        type="transaction",
+                        transaction_number=doc.transaction_number,
+                        date=doc.date,
+                        time=doc.time,
+                        store_number=doc.store_number,
+                        amount_cents=card_view(payment.amount_cents),
+                    )
+                elif isinstance(doc, OnlineOrderOut):
+                    history = GiftCardHistoryEntryOut(
+                        type="online_order",
+                        order_number=doc.order_number,
+                        date=doc.placed_date,
+                        time=doc.placed_time,
+                        store_number=doc.pickup_store_number,
+                        amount_cents=card_view(payment.amount_cents),
+                    )
             card_refs.append(_NumberReference(payment.gift_card_number, doc, row, "used_in", "payment", history))
 
     for doc in docs:
@@ -122,37 +147,45 @@ def _collect_references(
             add_payment_card_refs(doc, doc.payments)
 
         elif isinstance(doc, GiftCardOut):
-            activation = doc.activation
-            if activation is not None and activation.transaction_number:
-                # R1: the activation transaction. It prefills the time only: that's where the
-                # card was bought, not a tender, so no payment row (3.7).
-                transaction_refs.append(
-                    _TransactionReference(
-                        key=TxnRef(activation.transaction_number, activation.date, activation.store_number),
-                        source=doc,
-                        row=-1,  # before the history rows
-                        kind="activated",
-                        ref="gift_card_activation",
-                        time=activation.time,
-                    )
-                )
             for row, entry in enumerate(doc.history):
-                # R2a: each history entry prefills a gift card payment row, sign flipped.
-                transaction_refs.append(
-                    _TransactionReference(
-                        key=TxnRef(entry.transaction_number, entry.date, entry.store_number),
-                        source=doc,
-                        row=row,
-                        kind="used_in",
-                        ref="gift_card_history",
-                        time=entry.time,
-                        payment=PaymentOut(
-                            type="gift_card",
-                            gift_card_number=doc.gift_card_number,
-                            amount_cents=None if entry.amount_cents is None else transaction_view(entry.amount_cents),
-                        ),
+                # The activation row is where the card was bought, not a tender, so it prefills
+                # no payment row. Every other row prefills a gift card payment row, sign flipped.
+                kind: Kind = "activated" if entry.activation else "used_in"
+                ref: Ref = "gift_card_activation" if entry.activation else "gift_card_history"
+                payment = None
+                if not entry.activation:
+                    payment = PaymentOut(
+                        type="gift_card",
+                        gift_card_number=doc.gift_card_number,
+                        amount_cents=None if entry.amount_cents is None else transaction_view(entry.amount_cents),
                     )
-                )
+                if entry.type == "transaction" and entry.transaction_number:
+                    transaction_refs.append(
+                        _TransactionReference(
+                            key=TxnRef(entry.transaction_number, entry.date, entry.store_number),
+                            source=doc,
+                            row=row,
+                            kind=kind,
+                            ref=ref,
+                            time=entry.time,
+                            payment=payment,
+                        )
+                    )
+                elif entry.type == "online_order" and entry.order_number:
+                    # Matched by order number only: the date, time and store only prefill.
+                    order_refs.append(
+                        _NumberReference(
+                            entry.order_number,
+                            doc,
+                            row,
+                            kind,
+                            ref,
+                            date=entry.date,
+                            time=entry.time,
+                            store=entry.store_number,
+                            payment=payment,
+                        )
+                    )
 
         elif isinstance(doc, OnlineOrderOut):
             add_payment_card_refs(doc, doc.payments)
@@ -160,7 +193,7 @@ def _collect_references(
         else:  # Misc
             add_payment_card_refs(doc, doc.payments)
             if doc.transaction_number:
-                # R5: a number-only transaction reference.
+                # A number-only transaction reference.
                 transaction_refs.append(
                     _TransactionReference(
                         key=TxnRef(doc.transaction_number, None, None),
@@ -171,13 +204,13 @@ def _collect_references(
                     )
                 )
             if doc.order_number:
-                # R6
+                # A Misc order number references an Online Order.
                 order_refs.append(_NumberReference(doc.order_number, doc, 0, "related", "misc_reference"))
 
     return transaction_refs, card_refs, order_refs
 
 
-# ---- 3.6: placeholder IDs ----
+# ---- Placeholder IDs ----
 
 
 def _placeholder_id(doc_type: str, text: str) -> str:
@@ -185,12 +218,12 @@ def _placeholder_id(doc_type: str, text: str) -> str:
     return f"ph-{doc_type}-{hashlib.sha256(text.encode()).hexdigest()[:12]}"
 
 
-# ---- 3.5 and 3.7: Transaction placeholders ----
+# ---- Transaction placeholders ----
 
 
 def _placeholder_order(ref: _TransactionReference) -> tuple:
     """Most specific references first, so a number-only Misc reference joins an existing
-    (number, date, store) placeholder instead of creating a second one (3.5)."""
+    (number, date, store) placeholder instead of creating a second one."""
     key = ref.key
     return (
         -known_count(key),
@@ -219,9 +252,7 @@ def _to_transaction_placeholder(investigation_id: int, build: _TransactionPlaceh
     key = build.key
     refs = sorted((ref for ref, _ in build.attached), key=_source_then_row)
 
-    # A single-value field is prefilled only when every reference that gives it agrees (BD14).
-    times = {ref.time for ref in refs if ref.time is not None}
-    time = next(iter(times)) if len(times) == 1 else None
+    time = _agreed(ref.time for ref in refs)
 
     date_text = key.date.isoformat() if key.date else "?"
     return TransactionOut(
@@ -235,8 +266,27 @@ def _to_transaction_placeholder(investigation_id: int, build: _TransactionPlaceh
         transaction_number=key.number,
         date=key.date,
         time=time,
-        store_number=key.store,  # None when no reference gave a store (BD26)
-        payments=[ref.payment for ref in refs if ref.payment is not None],  # one row per history entry
+        store_number=key.store,  # None when no reference gave a store
+        payments=[ref.payment for ref in refs if ref.payment is not None],  # one per non-activation history row
+    )
+
+
+def _to_order_placeholder(investigation_id: int, number: str, refs: list[_NumberReference]) -> OnlineOrderOut:
+    """An Online Order nobody has entered yet. Gift Card order history rows prefill the placed
+    date, time and pickup store (when they agree) and one payment row each, except the
+    activation row. A Misc reference prefills nothing."""
+    refs = sorted(refs, key=_source_then_row)
+    return OnlineOrderOut(
+        id=_placeholder_id("online_order", f"{investigation_id}:online_order:{number}"),
+        investigation_id=investigation_id,
+        status="incomplete",
+        type="online_order",
+        title=online_order_title(number),
+        order_number=number,
+        placed_date=_agreed(ref.date for ref in refs),
+        placed_time=_agreed(ref.time for ref in refs),
+        pickup_store_number=_agreed(ref.store for ref in refs),
+        payments=[ref.payment for ref in refs if ref.payment is not None],
     )
 
 
@@ -244,7 +294,7 @@ def _to_transaction_placeholder(investigation_id: int, build: _TransactionPlaceh
 
 
 def resolve(investigation_id: int, documents: Sequence[AnyDocumentOut]) -> Resolution:
-    docs = sorted(documents, key=_id_order)  # the same input always gives the same output (3.12)
+    docs = sorted(documents, key=_id_order)  # the same input always gives the same output
     transaction_refs, card_refs, order_refs = _collect_references(docs)
     placeholders: list[AnyDocumentOut] = []
     links: list[Link] = []
@@ -252,7 +302,7 @@ def resolve(investigation_id: int, documents: Sequence[AnyDocumentOut]) -> Resol
     def link(source: AnyDocumentOut, target_id: str, ref: _TransactionReference | _NumberReference, match: Match):
         links.append(Link(source.id, target_id, ref.kind, ref.ref, match))
 
-    # Transactions: match against saved ones (3.3, 3.4); zero matches go to placeholders (3.5).
+    # Transactions: match against saved ones; zero matches go to placeholders.
     saved_transactions = [doc for doc in docs if isinstance(doc, TransactionOut)]
     unmatched: list[_TransactionReference] = []
     for ref in transaction_refs:
@@ -270,7 +320,7 @@ def resolve(investigation_id: int, documents: Sequence[AnyDocumentOut]) -> Resol
         for ref, match in build.attached:
             link(ref.source, placeholder.id, ref, match)
 
-    # Gift cards and online orders: a single-number lookup, never ambiguous (3.2). References
+    # Gift cards and online orders: a single-number lookup, never ambiguous. References
     # to the same missing number share one placeholder.
     saved_cards: dict[str, AnyDocumentOut] = {}
     saved_orders: dict[str, AnyDocumentOut] = {}
@@ -294,8 +344,8 @@ def resolve(investigation_id: int, documents: Sequence[AnyDocumentOut]) -> Resol
             type="gift_card",
             title=gift_card_title(number),
             gift_card_number=number,
-            # One history row per paying Transaction row, already in card view (3.7).
-            # Activation is never prefilled: no reference says how the card was activated.
+            # One history row per paying Transaction or Online Order row, already in card view.
+            # None is marked as the activation: no reference says how the card was activated.
             history=[ref.history for ref in sorted(refs, key=_source_then_row) if ref.history is not None],
         )
         placeholders.append(card)
@@ -309,14 +359,7 @@ def resolve(investigation_id: int, documents: Sequence[AnyDocumentOut]) -> Resol
         else:
             missing_orders.setdefault(ref.number, []).append(ref)
     for number, refs in missing_orders.items():
-        order = OnlineOrderOut(
-            id=_placeholder_id("online_order", f"{investigation_id}:online_order:{number}"),
-            investigation_id=investigation_id,
-            status="incomplete",
-            type="online_order",
-            title=online_order_title(number),
-            order_number=number,
-        )
+        order = _to_order_placeholder(investigation_id, number, refs)
         placeholders.append(order)
         for ref in refs:
             link(ref.source, order.id, ref, "exact")
@@ -326,8 +369,8 @@ def resolve(investigation_id: int, documents: Sequence[AnyDocumentOut]) -> Resol
 
 
 def _referenced_by(links: list[Link], by_id: dict[str, AnyDocumentOut]) -> dict[str, list[DocumentRef]]:
-    """3.11: each target's distinct referencing documents, ordered by id, with `match` set as in
-    3.9: "exact" if any reference between the two documents matched uniquely. That includes a
+    """Each target's distinct referencing documents, ordered by id. `match` is
+    "exact" if any reference between the two documents matched uniquely. That includes a
     reference the other way round: if card X's history is ambiguous between A and B but A's own
     payment uses X, then X and A are exactly related, and only B stays ambiguous."""
     exact_pairs = {frozenset((link.source_id, link.target_id)) for link in links if link.match == "exact"}

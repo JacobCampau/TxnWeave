@@ -14,8 +14,8 @@ import type { ListView } from "../documents/documentSearch";
 interface DocumentsPageProps {
     investigationId: number;
     documents: ListedDocument[]; // saved documents and incomplete nodes, from the backend
-    onUnsavedEditsChange: (dirty: boolean) => void; // so the TopBar tabs can ask first (UI-14)
-    listView: ListView; // search, filters and sort (UI-28); App keeps it across page switches
+    onUnsavedEditsChange: (dirty: boolean) => void; // so the TopBar tabs can ask first
+    listView: ListView; // search, filters and sort; App keeps it across page switches
     onListViewChange: (view: ListView) => void;
     onCreate: (doc: NewDocument) => Promise<string>; // resolves to the new document's id
     onUpdate: (id: string, doc: NewDocument) => Promise<void>;
@@ -26,7 +26,7 @@ interface DocumentsPageProps {
 // incomplete) by id, or nothing.
 type Selection = { kind: "new"; type: DocumentType } | { kind: "open"; id: string } | null;
 
-// Documents page (route "/documents"): list on the left, form on the right (D12).
+// Documents page (route "/documents"): list on the left, form on the right.
 export default function DocumentsPage({
     investigationId,
     documents,
@@ -38,7 +38,7 @@ export default function DocumentsPage({
     onDelete,
 }: DocumentsPageProps) {
     const showToast = useToast();
-    // The type icons in the list use the investigation's node styles (UI-11, UI-29). The
+    // The type icons in the list use the investigation's node styles. The
     // defaults show until they load, and stay if loading fails: the icons are only a hint.
     const [settings, setSettings] = useState<InvestigationSettings>(DEFAULT_SETTINGS);
     useEffect(() => {
@@ -54,9 +54,9 @@ export default function DocumentsPage({
     // Goes up every time the selection is applied. It's part of the form's key, so the form
     // starts fresh even when the same document or type is chosen again (after Discard).
     const [formVersion, setFormVersion] = useState(0);
-    // True while the open form has unsaved changes. The form reports it (UI-14).
+    // True while the open form has unsaved changes. The form reports it.
     const [isDirty, setIsDirty] = useState(false);
-    // Tell App, so leaving the page asks first (UI-14). Leaving the page clears it again.
+    // Tell App, so leaving the page asks first. Leaving the page clears it again.
     useEffect(() => {
         onUnsavedEditsChange(isDirty);
     }, [isDirty, onUnsavedEditsChange]);
@@ -81,7 +81,7 @@ export default function DocumentsPage({
     }
     const referencedBy = selected?.referenced_by ?? [];
 
-    // "Edit in Documents" on the PropertyPanel opens /documents?doc=<id> (UI-6). The page has
+    // "Edit in Documents" on the PropertyPanel opens /documents?doc=<id>. The page has
     // just mounted, so no form is open yet. The parameter is then removed, so it can't reopen
     // the document after the user moves on.
     const [searchParams, setSearchParams] = useSearchParams();
@@ -101,7 +101,7 @@ export default function DocumentsPage({
     }
 
     // Every way of leaving the open form goes through here, so unsaved edits are never lost
-    // without asking (UI-14).
+    // without asking.
     function requestSelection(next: Selection) {
         if (isDirty) {
             setPending(next);
@@ -123,13 +123,13 @@ export default function DocumentsPage({
             if (savedDoc) {
                 await onUpdate(savedDoc.id, doc);
             } else {
-                // A new document, or an incomplete node being promoted (3.8). Either way it is a
+                // A new document, or an incomplete node being promoted. Either way it is a
                 // new saved document (POST), which stays open after Save. A promoted placeholder
                 // disappears from the list by itself once its references match the new document.
                 const id = await onCreate(doc);
                 applySelection({ kind: "open", id });
             }
-            showToast("Document saved."); // UI-13
+            showToast("Document saved.");
             return null;
         } catch (error) {
             // For example a 409 duplicate_key: "A transaction with this number ... already exists."
@@ -142,14 +142,14 @@ export default function DocumentsPage({
         if (!savedDoc) return;
         try {
             await onDelete(savedDoc.id);
-            applySelection(null); // nothing selected after a delete (UI-35)
-            showToast(`Deleted ${savedDoc.title}.`); // UI-15
+            applySelection(null); // nothing selected after a delete
+            showToast(`Deleted ${savedDoc.title}.`);
         } catch (error) {
             setDeleteError(errorMessage(error));
         }
     }
 
-    // UI-15 / UI-35: name the documents that reference this one; they will show it as incomplete.
+    // Name the documents that reference this one; they will show it as incomplete.
     const deleteMessage =
         referencedBy.length === 0
             ? "No other documents reference this one. This can't be undone."

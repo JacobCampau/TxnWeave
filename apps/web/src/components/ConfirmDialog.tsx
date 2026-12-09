@@ -5,13 +5,13 @@ interface ConfirmDialogProps {
     title: string;
     message: string;
     items?: string[]; // an optional list shown under the message
-    confirmLabel: string; // names the action, e.g. "Discard" or "Delete" (color-system)
+    confirmLabel: string; // names the action, e.g. "Discard" or "Delete"
     onConfirm: () => void;
     onCancel: () => void;
-    // An optional safe alternative shown first as the primary button, e.g. UI-2's "Save first".
+    // An optional safe alternative shown first as the primary button, e.g. "Save first".
     extraAction?: { label: string; onClick: () => void };
     // "destructive" (default) for actions that lose data; "primary" for ones that don't, such as
-    // UI-37's Re-layout.
+    // Re-layout.
     confirmVariant?: "destructive" | "primary";
 }
 

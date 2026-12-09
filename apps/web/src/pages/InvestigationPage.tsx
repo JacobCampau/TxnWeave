@@ -23,7 +23,7 @@ interface InvestigationPageProps {
     investigationId: number;
     investigationName: string | null; // for the PNG's file name
     documents: ListedDocument[]; // the same list the Documents page shows; the panel reads it
-    onSetImportance: (docId: string, important: boolean) => Promise<void>; // BD28; throws on failure
+    onSetImportance: (docId: string, important: boolean) => Promise<void>; // throws on failure
 }
 
 interface Loaded {
@@ -32,8 +32,8 @@ interface Loaded {
 }
 
 // Investigation page (route "/"): the auto-generated graph. The page is mounted again every time
-// the user navigates to it, so it always shows the graph after the latest document save (UI-8).
-// "<investigation-name>-graph.png" (UI-7), without characters file systems refuse.
+// the user navigates to it, so it always shows the graph after the latest document save.
+// "<investigation-name>-graph.png", without characters file systems refuse.
 function pngFileName(name: string | null): string {
     const base = (name ?? "Untitled investigation").replace(/[\\/:*?"<>|]+/g, "-").trim();
     return `${base || "investigation"}-graph.png`;
@@ -48,19 +48,19 @@ export default function InvestigationPage({
     const navigate = useNavigate();
     const showToast = useToast();
     const [loaded, setLoaded] = useState<Loaded | null>(null);
-    // true when the current graph came from a refetch that keeps the zoom and pan (UI-26).
+    // true when the current graph came from a refetch that keeps the zoom and pan.
     const [keepView, setKeepView] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0); // bumped by Retry
     const [cy, setCy] = useState<Core | null>(null);
-    const [showEdgeLabels, setShowEdgeLabels] = useState(true); // on by default (UI-7)
+    const [showEdgeLabels, setShowEdgeLabels] = useState(true); // on by default
     const [selectedId, setSelectedId] = useState<string | null>(null);
-    // D37: off on every open. App state only, never browser storage (UI-33, D34).
+    // Off on every open. App state only, never browser storage.
     const [showLegend, setShowLegend] = useState(false);
     const [exporting, setExporting] = useState(false);
     const legendRef = useRef<SVGSVGElement>(null);
 
-    // The graph and the settings load together (UI-29).
+    // The graph and the settings load together.
     useEffect(() => {
         let current = true;
         setLoaded(null);
@@ -78,7 +78,7 @@ export default function InvestigationPage({
 
     const selectedDoc = documents.find((doc) => doc.id === selectedId);
 
-    // The nodes joined to the selected one by an edge, in either direction (UI-6).
+    // The nodes joined to the selected one by an edge, in either direction.
     const connected = useMemo((): ConnectedNode[] => {
         if (!loaded || !selectedId) return [];
         const ids = new Set<string>();
@@ -91,7 +91,7 @@ export default function InvestigationPage({
 
     const closePanel = useCallback(() => setSelectedId(null), []);
 
-    // UI-26: the graph again, with the same settings, selection, zoom and pan.
+    // The graph again, with the same settings, selection, zoom and pan.
     async function refetchGraph() {
         try {
             const graph = await getGraph(investigationId);
@@ -102,7 +102,7 @@ export default function InvestigationPage({
         }
     }
 
-    // The PropertyPanel's Important checkbox (D31). Resolves false when the save failed.
+    // The PropertyPanel's Important checkbox. Resolves false when the save failed.
     async function toggleImportant(docId: string, important: boolean): Promise<boolean> {
         try {
             await onSetImportance(docId, important);
@@ -114,7 +114,7 @@ export default function InvestigationPage({
         return true;
     }
 
-    // UI-37, after the confirm: the full layout (the same one a first open gives), then PUT.
+    // Re-layout, after the confirm: the full layout (the same one a first open gives), then PUT.
     async function relayout() {
         if (!cy) return;
         await runLayout(cy);
@@ -150,7 +150,7 @@ export default function InvestigationPage({
                             onReady={setCy}
                         />
                     ) : (
-                        !error && <span className="spinner" aria-label="Loading graph" /> // UI-5
+                        !error && <span className="spinner" aria-label="Loading graph" />
                     )}
                     {loaded && showLegend && (
                         <div className="graph-legend-overlay">

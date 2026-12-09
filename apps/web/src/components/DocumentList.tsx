@@ -16,8 +16,8 @@ import { NodePreview } from "./StylePreview";
 
 interface DocumentListProps {
     documents: ListedDocument[]; // saved documents and incomplete nodes together
-    settings: InvestigationSettings; // for the type icons: the node's color and shape (UI-11)
-    view: ListView; // search, filters and sort, held by App (UI-28)
+    settings: InvestigationSettings; // for the type icons: the node's color and shape
+    view: ListView; // search, filters and sort, held by App
     onViewChange: (view: ListView) => void;
     selectedId: string | null;
     onSelect: (id: string) => void;
@@ -30,9 +30,9 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
     { value: "incomplete", label: "Incomplete" },
 ];
 
-// The list pane of the Documents page: the "New document" type dropdown (UI-10), the search box,
-// filters and sort (D33, UI-28), the incomplete count, and the documents with their badges
-// (UI-11). Clicking an item opens it (UI-12).
+// The list pane of the Documents page: the "New document" type dropdown, the search box,
+// filters and sort, the incomplete count, and the documents with their badges.
+// Clicking an item opens it.
 export default function DocumentList({ documents, settings, view, onViewChange, selectedId, onSelect, onNew }: DocumentListProps) {
     // The count always covers the whole investigation, not only what the filters show.
     const incompleteCount = documents.filter((doc) => doc.status === "incomplete").length;
@@ -80,7 +80,7 @@ export default function DocumentList({ documents, settings, view, onViewChange, 
 
             {documents.length > 0 && (
                 <div className="document-list__controls">
-                    {/* The text stays in app state only: never in the URL or browser storage (D33). */}
+                    {/* The text stays in app state only: never in the URL or browser storage. */}
                     <input
                         type="search"
                         className="form-field__input"

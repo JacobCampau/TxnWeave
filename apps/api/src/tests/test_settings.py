@@ -1,4 +1,4 @@
-"""Investigation settings endpoints (api.md section 7, BD29 to BD31)."""
+"""Investigation settings endpoints."""
 
 import copy
 

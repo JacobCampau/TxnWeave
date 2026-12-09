@@ -12,7 +12,7 @@ export function createDocument(investigationId: number, doc: NewDocument): Promi
     return request(base(investigationId), { method: "POST", body: JSON.stringify(doc) });
 }
 
-// PUT replaces the whole document (api.md 2.3).
+// PUT replaces the whole document.
 export function updateDocument(investigationId: number, id: string, doc: NewDocument): Promise<TxnDocument> {
     return request(`${base(investigationId)}/${id}`, { method: "PUT", body: JSON.stringify(doc) });
 }
@@ -21,7 +21,7 @@ export function deleteDocument(investigationId: number, id: string): Promise<voi
     return request(`${base(investigationId)}/${id}`, { method: "DELETE" });
 }
 
-// BD28: sets only the Important flag (the PropertyPanel checkbox, D31).
+// Sets only the Important flag (the PropertyPanel checkbox).
 export function setImportance(investigationId: number, id: string, important: boolean): Promise<TxnDocument> {
     return request(`${base(investigationId)}/${id}`, { method: "PATCH", body: JSON.stringify({ important }) });
 }

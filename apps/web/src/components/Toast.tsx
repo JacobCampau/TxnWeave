@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
-// Toasts (app-shell's Toast, UI-18): short messages in the bottom-right corner that go away by
-// themselves. Success is slate and error is crimson, both with white text (color-system).
+// Toasts (app-shell's Toast): short messages in the bottom-right corner that go away by
+// themselves. Success is slate and error is crimson, both with white text.
 
 type ToastKind = "success" | "error";
 

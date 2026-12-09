@@ -1,4 +1,4 @@
-"""App errors with the API's error body (api.md "Endpoints").
+"""App errors with the API's error body.
 
 Services raise AppError; main.py turns it into
 {"detail": {"code": "<code>", "message": "<text>", ...extra}} with the given status code.

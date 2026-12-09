@@ -2,7 +2,7 @@
 // proxies them to the API (vite.config.ts).
 
 // An error response from the API. `code` is the app error code (for example "duplicate_key")
-// when the backend sent one (api.md error body).
+// when the backend sent one.
 export class ApiError extends Error {
     constructor(
         readonly status: number,
@@ -45,7 +45,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     return (await response.json()) as T;
 }
 
-// A message for the user, starting "Error:" (color-system).
+// A message for the user, starting "Error:".
 export function errorMessage(error: unknown): string {
     if (error instanceof ApiError) {
         return `Error: ${error.message}`;

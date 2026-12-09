@@ -62,6 +62,51 @@ Traceability is in [project/requirements.md](project/requirements.md) and [proje
 | F22 | User decision 2026-11-24 (BD35) | Node positions are not in the CSV | A loaded CSV gets a fresh automatic layout, and BD7 makes CSV the normal archive, so arrangements don't survive a save and load | Future: an optional `layout` section keyed by `ref` (placeholder IDs survive import unchanged), like the BD33 `settings` section |
 | F19 | `CS420_Project_Concept.pdf` | — | **Unread.** The pages render blank, and the text is in compressed font streams. Only the outline and link targets could be read | Re-run the comparison once the text is available |
 
+## Changelog: one edge per pair, Activation column (2026-12-09)
+**Reason: found in testing** the Gift Card history work. User-approved, relayed by the coordinating agent.
+- **New BD43** ([backend/relationship-resolution.md](backend/relationship-resolution.md)): links between the same two documents, in either direction and of any kind, become one edge. Kind priority `activated` > `used_in` > `related`, with that kind's direction; `refs` is the sorted union, `ref_count` the total, `match` exact if any link is. Trigger: T pays with card X, the incomplete X (prefilled from T) has that row marked as the activation, and two lines were drawn (T→X `activated`, X→T `used_in`). A new ID was used because the rule now spans kinds and directions and is cited by graph-output and api.
+- **Changed in place, with notes:** 3.9 (old: "links with the same `(source, target, kind)` merge into one edge"); the 3.9 order example (old: "the result is two edges: O→X `activated` and X→O `used_in`"), now one `e-activated-O-X` edge; a new transaction example `e-activated-T-X`; 3.11 reworded so `referenced_by` is explicitly built from links (meaning unchanged); BD40's last sentence; graph-output 4.1 and the edge-field wording; api 2.8 (old: "Both edges are produced"). New acceptance criteria in relationship-resolution and graph-output.
+- **D39 amended in place** ([ui/documents-page.md](ui/documents-page.md)): the Activation radios sit in a fixed-width left column with the header "Activation" shown once; the row fields wrap in their own area to the right, so the radio never shifts them. Old: the radio was the first item in each row's wrapping fields. Mockup redrawn; UI-39 accessibility bullet and an acceptance criterion added. Error placement and focus are unchanged.
+- Build plans: backend step 14(f) and UI step 15(f). Traceability rows added. Master plan ID range now BD1–BD43.
+
+## Changelog: Gift Card history rows and the activation row (2026-12-09)
+**Reason: found in testing.** (1) Online Orders couldn't appear in a Gift Card's history (BD17). (2) An Online Order couldn't be a card's activation, because the activation was a separate fixed block (transaction number, date, time, optional store, optional non-negative amount). (3) There was no easy way to say which history item was the activation. User decisions and the approved form mockup were collected by the coordinating agent and relayed to the project-designer agent.
+- **Superseded:** BD17 ("Online orders can't appear in gift card history. History entries reference transactions only"). The row stays in [backend/data-model.md](backend/data-model.md), marked superseded.
+- **New decisions:**
+  - BD38 (data-model): history rows are typed, `"transaction"` or `"online_order"`, like payment rows. Order rows have an order number, placed date and time, an optional amount and (after the follow-up below) an optional store.
+  - BD39 (data-model): the `activation` block is removed. A saved card needs at least one history row and exactly one marked `activation: true`. The marked row's amount can't be negative.
+  - BD40 ([backend/relationship-resolution.md](backend/relationship-resolution.md)): the marked row is the `activated` link (Transaction or Online Order → Gift Card); every other row is `used_in`. Order rows match by number only. Unknown orders create Online Order placeholders, prefilled with the placed date and time (plus a payment row for non-activation rows).
+  - BD41 (relationship-resolution): an Online Order's gift card payment prefills a history row on an incomplete Gift Card, like a Transaction's.
+  - BD42 ([backend/csv-save-load.md](backend/csv-save-load.md)): CSV `format_version` 2. Version 1 files still load: the activation columns become history row 0, marked as the activation.
+  - D39 ([ui/documents-page.md](ui/documents-page.md)): an Activation radio and a Type select on each history row; the Activation fieldset is removed.
+- **New behaviors:** api 2.13, graph-output 4.6, csv 5.11, UI-39.
+- **Changed agreed text:**
+  - data-model: Gift Card table, `GiftCardHistoryEntry` table and validation table, `ActivationAmountCents` removed, `HistoryRowType` added, 2.9, BD26 wording, acceptance criteria.
+  - persistence: `gift_cards` activation columns and the `ix_gift_cards_activation_txn` index removed; `gift_card_history_entries` gains `type`, `order_number`, `is_activation` and a type CHECK, and `transaction_number` becomes nullable; new `order_number` index; a one-time database reset note (no migrations).
+  - relationship-resolution: R1 and R2a split into transaction-row and order-row forms; 3.7 table rewritten (old R3/R4 row: "none (history rows can only reference transactions, BD17)"); the single-value prefill rule now says references that give no value are ignored, which is what the existing activation-plus-Misc acceptance criterion already assumed; BD2 and 3.3 wording.
+  - csv-save-load: BD12 and BD33 annotated; 5.2 accepts versions `1` and `2`; 5.3, 5.5, 5.6, 5.7; the 5.10 `gift_cards` and `gift_card_history` headers and example; `invalid_activation` code.
+  - api: 2.8 wording, the Gift Card example. graph-output: node `date`/`store_number` meaning for gift cards.
+  - documents-page: Gift Card form rows, the amount-sign note, UI-16 button text "+ Add history row", UI-28 date and search fields. investigation-page: UI-6.
+  - master-plan: B7 wording (activation amount is now the activation row's amount), glossary (Reference, new Activation row, Validity marker), ID ranges.
+  - Both build plans: backend step 14 and UI step 15, tagged **Wave 1 (correction)** because they fix FR-04, a Level 1 requirement, after Waves 1 and 2 were built.
+  - traceability.md: new rows.
+- **Defaults chosen by the designer while writing, then reviewed by the user (2026-12-09):**
+  1. A CSV marker with any version other than `1` or `2` is rejected as `not_a_txnweave_file`. **Confirmed.**
+  2. An invalid `activation` CSV cell is a warning read as `false`; a card that fails BD39 on import is skipped with the new `invalid_activation` error. **Confirmed.**
+  3. A new Gift Card form starts with one Transaction row already marked Activation. **Confirmed.**
+  4. Changing a row's Type clears its number and store. **Confirmed**, then narrowed by change 6 below: since Store now applies to both row types, a Type change clears only the number and keeps Store.
+  5. Search covers order numbers on history rows. **Confirmed.**
+  6. Order rows have no store, and the database CHECK requires `store_number` to be null on them. **Rejected:** see the follow-up below.
+  7. The single-value prefill rule ignores references that give no value. **Confirmed.**
+- **Follow-up the same day (user decision): Online Order history rows may have a store.** BD38 amended in place: `store_number` is optional on both row types (old text: "It has no store"). Removed the "order rows must have a null store" rules from the data-model validation table, the persistence CHECK, api 2.13 and csv 5.7. Matching is unchanged: order rows match by `order_number` only, and the store is never used. Prefill (3.7): an order row's store prefills the Online Order placeholder's `pickup_store_number` under the same agreement rule. BD41's derived history row takes the order's `pickup_store_number` (`null` if blank), not `null`. graph-output 4.6: an order activation row gives the card node's `store_number` (may be `null`). D39, UI-39, the mockup (order row now shows store `017`), UI-6, the examples and UI build step 15 updated.
+
+## Changelog: form times are `HHMM` (2026-12-09)
+**Correction to match the built code, not a new behavior.** The forms were built with military time `HHMM` (`fieldRules.ts`, `TextField.tsx`) while the docs said `HH:MM`. User decision: the docs follow the code.
+- **D17 amended in place** ([ui/documents-page.md](ui/documents-page.md)). Old: "Dates and times use text inputs that enforce the format as the user types (`MM-DD-YYYY`, `HH:MM` 24-hour)". New: form time inputs are military time `HHMM`, 4 digits, zero-padded, no colon (`0000` to `2359`); 1 to 3 digits are padded with zeros on blur; the form converts to `HH:MM` on save (`1805` → `18:05`) and back when loading a document.
+- **B8 reworded** ([master-plan.md](master-plan.md)): the API, database and CSV keep `HH:MM` (`Time24`); the frontend converts its `HHMM` input. Master-plan conventions line added.
+- Also changed: the documents-page form table time rows and acceptance criterion, the data-model plan-inconsistency row for `time*: 2400`, and the graph-output frontend/backend split row. UI-3 "Saved HH:MM" and UI-30 "Last saved … at HH:MM" are display text, not form inputs, and are unchanged.
+- The historical `page-and-ui-layout.md` still says `HH:MM` and is left unchanged on purpose.
+
 ## Changelog: CSV column layout (2026-11-24)
 User-approved implementation plan (2026-11-24), relayed by the coordinating agent. Records the full CSV column layout that [backend/csv-save-load.md](backend/csv-save-load.md) had left to "the CSV design". No new decision ID: the layout is behavior 5.10 under the existing BD9, BD10, BD12 and BD33.
 - **New behavior 5.10** "Column layout": row 2 `investigation_name,<name>,exported_at,<ISO 8601 UTC>` (names the imported investigation; a missing or malformed row 2 is not a problem); the `section,<name>` block format; the seven sections in order (`transactions`, `gift_cards`, `online_orders`, `misc`, `payments`, `gift_card_history`, `settings`) with their exact headers; refs numbered per type in 3.12 order; headers matched by name; `missing_required` for a missing required column; rows before the first section ignored.

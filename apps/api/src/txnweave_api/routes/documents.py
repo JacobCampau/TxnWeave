@@ -1,4 +1,4 @@
-"""Document endpoints, nested under an investigation (api.md "Endpoints", B3, B9).
+"""Document endpoints, nested under an investigation.
 
 Thin: the work is in document_service. `doc_id` is text because placeholders have IDs like
 "ph-transaction-5d0e7c21a9f4".
@@ -43,7 +43,7 @@ def update_document(investigation_id: int, doc_id: str, body: Annotated[Document
 
 @router.patch("/{doc_id}", response_model=DocumentOut)
 def set_importance(investigation_id: int, doc_id: str, body: ImportanceIn, session: SessionDep):
-    """BD28: the Important toggle on the PropertyPanel."""
+    """The Important toggle on the PropertyPanel."""
     return document_service.set_importance(session, investigation_id, doc_id, body.important)
 
 

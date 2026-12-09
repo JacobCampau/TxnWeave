@@ -4,15 +4,15 @@ import type { Errors } from "../../documents/fieldRules";
 interface FormShellProps {
     errors: Errors;
     formError: string | null; // an error from the server, such as a duplicate key
-    saveDisabled: boolean; // no unsaved changes (UI-34), or a save is in progress
+    saveDisabled: boolean; // no unsaved changes, or a save is in progress
     onSave: () => void;
-    onFieldBlur: (id: string) => void; // validate the field the user just left (UI-13)
+    onFieldBlur: (id: string) => void; // validate the field the user just left
     onCancel: () => void;
     onDelete?: () => void; // only when editing a saved document
     children: ReactNode;
 }
 
-// The frame around every document form: the error summary at the top (UI-13),
+// The frame around every document form: the error summary at the top,
 // the fields, and the Save / Cancel / Delete buttons.
 export default function FormShell({
     errors,

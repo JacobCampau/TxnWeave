@@ -56,8 +56,8 @@ function toDraft(doc: TransactionDoc): TransactionDraft {
     };
 }
 
-// An incomplete Transaction as typed text: the known parts and the prefilled payment rows
-// (relationship-resolution 3.7). Unknown parts stay empty so they show as missing.
+// An incomplete Transaction as typed text: the known parts and the prefilled payment rows.
+// Unknown parts stay empty so they show as missing.
 function prefillToDraft(placeholder: TransactionPlaceholder): TransactionDraft {
     return {
         transaction_number: placeholder.transaction_number,

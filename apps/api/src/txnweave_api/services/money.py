@@ -1,4 +1,4 @@
-"""The amount sign convention (BD25, relationship-resolution 3.14).
+"""The amount sign convention.
 
 Payment rows are in "transaction view": positive = paid with this tender, negative = returned
 to this tender. Gift Card activation and history amounts are in "card view": positive = value
@@ -8,13 +8,13 @@ sign flips: card amount = -(payment amount).
 These two functions are the ONLY place an amount is negated. Never compare a card-view amount
 with a transaction-view amount directly; convert one first.
 
-The CSV money cells (csv-save-load 5.5, 5.6) live here too. They never change a sign.
+The CSV money cells live here too. They never change a sign.
 """
 
 import re
 from decimal import Decimal
 
-MAX_CENTS = 9_999_999  # $99,999.99 either way (B7)
+MAX_CENTS = 9_999_999  # $99,999.99 either way
 
 
 def card_view(payment_amount_cents: int) -> int:
@@ -27,7 +27,7 @@ def transaction_view(card_amount_cents: int) -> int:
     return 0 - card_amount_cents
 
 
-# ---- CSV money cells (BD11, 5.5, 5.6) ----
+# ---- CSV money cells ----
 
 
 class MoneyCellError(ValueError):
@@ -44,7 +44,7 @@ _MONEY_CELL = re.compile(r"^([-+]?)\$?([-+]?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d*))
 
 
 def parse_money_cell(text: str) -> int:
-    """`-25.50`, `-$25.50`, `$-25.50`, `25.5`, `25`, `1,250.00` and Excel's `(25.50)` become
+    """`-25.50`, `-$25.50`, `$-25.50`, `25.5`, `25`, `1,250.00` and Excel's `` become
     integer cents. Parsed with Decimal, never float."""
     cell = text.strip()
     negative = False

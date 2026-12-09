@@ -1,5 +1,4 @@
-"""CSV Save and Load endpoints (api.md "Endpoints", csv-save-load.md). Thin: the work is in
-csv_service."""
+"""CSV Save and Load endpoints. Thin: the work is in csv_service."""
 
 from typing import Annotated
 

@@ -1,4 +1,4 @@
-// The "Important" checkbox above Notes on every form (D32, UI-27). It is saved with the form's
+// The "Important" checkbox above Notes on every form. It is saved with the form's
 // Save like any other field. Incomplete documents can't be marked until they are saved.
 interface ImportantFieldProps {
     checked: boolean;

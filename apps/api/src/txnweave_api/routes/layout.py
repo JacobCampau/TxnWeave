@@ -1,6 +1,6 @@
-"""Layout endpoints (node-positions.md "Interfaces", BD36). Thin: the work is in layout_service.
+"""Layout endpoints. Thin: the work is in layout_service.
 
-Positions come back through GET .../graph (4.5), so there is no GET here.
+Positions come back through GET .../graph, so there is no GET here.
 """
 
 from fastapi import APIRouter, Response
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/investigations/{investigation_id}/layout", tags=["la
 
 @router.put("", status_code=204)
 def replace_layout(investigation_id: int, body: LayoutIn, session: SessionDep):
-    """First layout and Re-layout: replaces every saved position (8.1)."""
+    """First layout and Re-layout: replaces every saved position."""
     require_investigation(session, investigation_id)
     layout_service.replace_positions(session, investigation_id, body.positions)
     return Response(status_code=204)
@@ -23,7 +23,7 @@ def replace_layout(investigation_id: int, body: LayoutIn, session: SessionDep):
 
 @router.patch("", status_code=204)
 def update_layout(investigation_id: int, body: LayoutIn, session: SessionDep):
-    """Drags and new-node placement: adds or updates only the listed nodes (8.2)."""
+    """Drags and new-node placement: adds or updates only the listed nodes."""
     require_investigation(session, investigation_id)
     layout_service.upsert_positions(session, investigation_id, body.positions)
     return Response(status_code=204)

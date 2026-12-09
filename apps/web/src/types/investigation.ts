@@ -1,4 +1,4 @@
-// An investigation as the backend returns it (api.md "InvestigationOut").
+// An investigation as the backend returns it.
 export interface Investigation {
     id: number;
     name: string | null; // null shows as "Untitled investigation"

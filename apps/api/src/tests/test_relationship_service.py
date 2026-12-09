@@ -1,12 +1,10 @@
-"""Relationship resolution, checked against relationship-resolution.md (3.3 table and the
-acceptance criteria). Pure: no database."""
+"""Relationship resolution. Pure: no database."""
 
 from datetime import date
 
 import pytest
 
 from txnweave_api.schemas.documents import (
-    GiftCardActivationOut,
     GiftCardHistoryEntryOut,
     GiftCardOut,
     MiscOut,
@@ -19,6 +17,10 @@ from txnweave_api.services.titles import gift_card_title, transaction_title
 
 IID = 1
 CARD = "6006491234567890123"
+MAR14 = date(2026, 3, 14)
+APR02 = date(2026, 4, 2)
+MAY01 = date(2026, 5, 1)
+MAR20 = date(2026, 3, 20)
 
 
 class Docs:
@@ -40,14 +42,23 @@ class Docs:
             payments=payments or [PaymentOut(type="cash", amount_cents=100)],
         )
 
-    def card(self, number, act_number, act_date, act_store=None, history=()):
+    def card(self, number, act_number=None, act_date=MAR14, act_store=None, history=(), act_order=None):
+        """A saved card. Its activation is history row 0: transaction `act_number`, or online
+        order `act_order` when given. `history` holds the other rows."""
+        if act_order is not None:
+            activation = GiftCardHistoryEntryOut(
+                type="online_order", order_number=act_order, date=act_date, time="08:00",
+                store_number=act_store, activation=True,
+            )
+        else:
+            activation = GiftCardHistoryEntryOut(
+                type="transaction", transaction_number=act_number, date=act_date, time="08:00",
+                store_number=act_store, activation=True,
+            )
         return GiftCardOut(
             id=self._id(), investigation_id=IID, status="complete", type="gift_card",
             title=gift_card_title(number), gift_card_number=number,
-            activation=GiftCardActivationOut(
-                transaction_number=act_number, date=act_date, time="08:00", store_number=act_store
-            ),
-            history=list(history),
+            history=[activation, *history],
         )
 
     def misc(self, txn_number=None, order_number=None, payments=()):
@@ -58,16 +69,30 @@ class Docs:
             payments=list(payments),
         )
 
-    def order(self, number, payments):
+    def order(self, number, payments, pickup=None):
         return OnlineOrderOut(
             id=self._id(), investigation_id=IID, status="complete", type="online_order",
             title=f"Online Order {number}", order_number=number,
-            placed_date=date(2026, 1, 1), placed_time="10:00", payments=payments,
+            placed_date=date(2026, 1, 1), placed_time="10:00", pickup_store_number=pickup, payments=payments,
         )
 
 
 def history(number, on, store=None, amount=None):
-    return GiftCardHistoryEntryOut(transaction_number=number, date=on, time="12:00", store_number=store, amount_cents=amount)
+    """A transaction history row, not the activation."""
+    return GiftCardHistoryEntryOut(
+        type="transaction", transaction_number=number, date=on, time="12:00", store_number=store, amount_cents=amount
+    )
+
+
+def order_history(number, on, store=None, amount=None, time="09:30"):
+    """An online order history row, not the activation."""
+    return GiftCardHistoryEntryOut(
+        type="online_order", order_number=number, date=on, time=time, store_number=store, amount_cents=amount
+    )
+
+
+def link_kinds(resolution, source_id, target_id):
+    return {(link.kind, link.ref, link.match) for link in resolution.links if (link.source_id, link.target_id) == (source_id, target_id)}
 
 
 def card_payment(amount, number=CARD):
@@ -78,12 +103,7 @@ def refs(resolution, target_id):
     return {(ref.id, ref.match) for ref in resolution.referenced_by.get(target_id, [])}
 
 
-MAR14 = date(2026, 3, 14)
-APR02 = date(2026, 4, 2)
-MAY01 = date(2026, 5, 1)
-
-
-# ---- 3.3 matching table ----
+# ---- Matching table ----
 
 
 @pytest.fixture
@@ -200,7 +220,7 @@ def test_history_without_store_gives_a_placeholder_with_no_store():
     assert not any(p.transaction_number == "777" for p in r2.placeholders)
 
 
-# ---- Sign convention (BD25) ----
+# ---- Sign convention ----
 
 
 def test_transaction_payments_prefill_card_history_with_the_sign_flipped():
@@ -227,14 +247,107 @@ def test_a_blank_history_amount_gives_a_blank_payment_amount():
     assert ph.payments[0].amount_cents is None
 
 
-def test_order_and_misc_card_payments_reference_but_add_no_history():
+def test_transaction_and_order_payments_add_history_but_misc_payments_do_not():
     d = Docs()
     txn = d.txn("1", MAR14, "001", payments=[card_payment(-2500)])
     order = d.order("5", [card_payment(100)])
-    r = resolve(IID, [txn, order])
+    misc = d.misc(payments=[card_payment(300)])
+    r = resolve(IID, [txn, order, misc])
     card = r.placeholders[0]
-    assert len(card.history) == 1
-    assert refs(r, card.id) == {(txn.id, "exact"), (order.id, "exact")}
+    assert [h.type for h in card.history] == ["transaction", "online_order"]
+    assert refs(r, card.id) == {(txn.id, "exact"), (order.id, "exact"), (misc.id, "exact")}
+
+
+def test_order_payment_prefills_an_order_history_row():
+    d = Docs()
+    order = d.order("88812345", [card_payment(3000)], pickup="017")
+    card = resolve(IID, [order]).placeholders[0]
+    row = card.history[0]
+    assert (row.type, row.order_number, row.transaction_number) == ("online_order", "88812345", None)
+    assert (row.date, row.time, row.store_number) == (date(2026, 1, 1), "10:00", "017")
+    assert (row.amount_cents, row.activation) == (-3000, False)
+
+
+def test_an_order_without_a_pickup_store_prefills_a_blank_store():
+    d = Docs()
+    card = resolve(IID, [d.order("5", [card_payment(100)])]).placeholders[0]
+    assert card.history[0].store_number is None
+
+
+def test_no_prefilled_card_history_row_is_the_activation():
+    d = Docs()
+    txn = d.txn("1", MAR14, "001", payments=[card_payment(-2500)])
+    order = d.order("5", [card_payment(100)])
+    card = resolve(IID, [txn, order]).placeholders[0]
+    assert not any(row.activation for row in card.history)
+
+
+# ---- Online Order history rows ----
+
+
+def test_order_activation_row_links_order_to_card():
+    d = Docs()
+    order = d.order("88812345", [PaymentOut(type="cash", amount_cents=5000)])
+    card = d.card(CARD, act_order="88812345")
+    r = resolve(IID, [order, card])
+    assert r.placeholders == []
+    assert link_kinds(r, card.id, order.id) == {("activated", "gift_card_activation", "exact")}
+
+
+def test_order_history_row_is_a_used_in_link():
+    d = Docs()
+    order = d.order("88812345", [PaymentOut(type="cash", amount_cents=100)])
+    card = d.card(CARD, "1", history=[order_history("88812345", MAR20, amount=-2000)])
+    r = resolve(IID, [order, card])
+    assert link_kinds(r, card.id, order.id) == {("used_in", "gift_card_history", "exact")}
+
+
+def test_order_rows_match_by_number_only():
+    d = Docs()
+    order = d.order("88812345", [PaymentOut(type="cash", amount_cents=100)], pickup="017")
+    card = d.card(CARD, "1", history=[order_history("88812345", MAY01, store="099")])  # different date and store
+    r = resolve(IID, [order, card])
+    assert link_kinds(r, card.id, order.id) == {("used_in", "gift_card_history", "exact")}
+    assert not any(p.type == "online_order" for p in r.placeholders)
+
+
+def test_unknown_order_activation_makes_a_prefilled_placeholder_without_payments():
+    d = Docs()
+    card = d.card(CARD, act_order="88812345", act_date=MAR20)
+    ph = resolve(IID, [card]).placeholders[0]
+    assert (ph.type, ph.order_number, ph.placed_date, ph.placed_time) == ("online_order", "88812345", MAR20, "08:00")
+    assert ph.payments == []
+
+
+def test_unknown_order_history_row_prefills_a_payment_with_the_sign_flipped():
+    d = Docs()
+    card = d.card(CARD, "1", history=[order_history("88812345", MAR20, amount=-2000)])
+    ph = next(p for p in resolve(IID, [card]).placeholders if p.type == "online_order")
+    assert (ph.placed_date, ph.placed_time) == (MAR20, "09:30")
+    assert [(p.type, p.gift_card_number, p.amount_cents) for p in ph.payments] == [("gift_card", CARD, 2000)]
+
+
+def test_order_placeholder_fields_are_prefilled_only_when_rows_agree():
+    d = Docs()
+    one = d.card("111", "1", history=[order_history("88812345", MAR20, store="017")])
+    two = d.card("222", "1", history=[order_history("88812345", MAY01, store=None)])
+    ph = next(p for p in resolve(IID, [one, two]).placeholders if p.type == "online_order")
+    assert ph.placed_date is None  # the dates disagree
+    assert ph.placed_time == "09:30"  # the times agree
+    assert ph.pickup_store_number == "017"  # a blank store gives no value, so it doesn't disagree
+    three = d.card("333", "1", history=[order_history("88812345", MAR20, store="042")])
+    ph = next(p for p in resolve(IID, [one, three]).placeholders if p.type == "online_order")
+    assert ph.pickup_store_number is None  # 017 and 042 disagree
+
+
+def test_order_activation_and_order_payment_give_two_link_kinds():
+    """The order activated the card and also paid with it: one activated and one used_in link."""
+    d = Docs()
+    card = d.card(CARD, act_order="88812345")
+    order = d.order("88812345", [card_payment(-5000)])
+    r = resolve(IID, [card, order])
+    kinds = {link.kind for link in r.links if {link.source_id, link.target_id} == {card.id, order.id}}
+    assert kinds == {"activated", "used_in"}
 
 
 def test_misc_order_reference_makes_an_online_order_placeholder():
@@ -256,7 +369,7 @@ def test_deleting_brings_placeholders_back_or_removes_them():
 
 
 def test_exact_beats_ambiguous_for_the_same_source():
-    """3.9: a card's history is ambiguous between A and B, but A also paid with the card."""
+    """A card's history is ambiguous between A and B, but A also paid with the card."""
     d = Docs()
     a = d.txn("5", MAR14, "042", "001", payments=[card_payment(100, "321")])
     b = d.txn("5", MAR14, "042", "002")

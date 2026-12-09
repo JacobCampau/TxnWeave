@@ -1,16 +1,16 @@
-import { DOCUMENT_TYPES, type DocumentType, type ListedDocument } from "../types/document";
+import { activationRow, DOCUMENT_TYPES, type DocumentType, type ListedDocument } from "../types/document";
 import { documentDate } from "./documentDate";
 import { toDisplayDate } from "./fieldRules";
 
-// Search, filters and sort for the Documents list (D33, UI-28). Everything runs in the browser
+// Search, filters and sort for the Documents list. Everything runs in the browser
 // over the list already loaded from GET .../documents. The search text is never put in the URL,
-// stored, or sent to the server, so typed card numbers stay out of URLs and logs (B13).
+// stored, or sent to the server, so typed card numbers stay out of URLs and logs.
 
 export type SortOrder = "title-asc" | "title-desc" | "date-desc" | "date-asc";
 export type StatusFilter = "all" | "complete" | "incomplete";
 
 // What the list is showing. App holds it, so it survives switching pages and resets when a
-// different investigation becomes active (UI-28).
+// different investigation becomes active.
 export interface ListView {
     query: string;
     types: DocumentType[]; // the types shown; all by default
@@ -50,7 +50,7 @@ function dateText(iso: string | null | undefined): string | null {
     return iso ? toDisplayDate(iso) : null; // dates are searched in MM-DD-YYYY form
 }
 
-// The searchable fields of one document (UI-28 "Fields searched"). Amounts are never included.
+// The searchable fields of one document. Amounts are never included.
 export function searchFields(doc: ListedDocument): string[] {
     const fields: (string | null | undefined)[] = [doc.title];
     if (doc.status === "complete") fields.push(doc.notes);
@@ -63,18 +63,15 @@ export function searchFields(doc: ListedDocument): string[] {
             break;
         case "gift_card":
             fields.push(doc.gift_card_number);
-            for (const entry of doc.history) fields.push(entry.transaction_number, dateText(entry.date));
-            if (doc.status === "complete") {
-                const a = doc.activation;
-                fields.push(a.transaction_number, a.store_number, dateText(a.date));
-            }
+            // Every row's numbers and date. Of the stores, only the Activation row's is searched.
+            for (const entry of doc.history) fields.push(entry.transaction_number, entry.order_number, dateText(entry.date));
+            fields.push(activationRow(doc)?.store_number);
             break;
         case "online_order":
-            fields.push(doc.order_number);
-            if (doc.status === "complete") {
-                fields.push(doc.pickup_store_number, doc.customer_city, doc.customer_state, dateText(doc.placed_date));
-                fields.push(...doc.payments.map((p) => p.gift_card_number));
-            }
+            // An incomplete order may know its placed date, pickup store and payments (prefilled).
+            fields.push(doc.order_number, doc.pickup_store_number, dateText(doc.placed_date));
+            fields.push(...doc.payments.map((p) => p.gift_card_number));
+            if (doc.status === "complete") fields.push(doc.customer_city, doc.customer_state);
             break;
         case "misc":
             fields.push(doc.name, doc.transaction_number, doc.order_number, dateText(doc.date));
@@ -102,7 +99,7 @@ function byTitle(a: ListedDocument, b: ListedDocument): number {
     return a.title.localeCompare(b.title) || a.id.localeCompare(b.id, undefined, { numeric: true });
 }
 
-// Incomplete documents are sorted in with the rest, not pinned to the top (D13). Documents with
+// Incomplete documents are sorted in with the rest, not pinned to the top. Documents with
 // no known date go last in both date orders. ISO dates compare correctly as plain strings.
 export function comparerFor(order: SortOrder) {
     return (a: ListedDocument, b: ListedDocument): number => {
@@ -122,7 +119,7 @@ export function comparerFor(order: SortOrder) {
 
 // ---- Everything together ----
 
-// All filters and the search combine with AND (UI-28).
+// All filters and the search combine with AND.
 export function filterAndSort(docs: readonly ListedDocument[], view: ListView): ListedDocument[] {
     return docs
         .filter((doc) => view.types.includes(doc.type))

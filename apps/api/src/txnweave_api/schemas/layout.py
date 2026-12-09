@@ -1,11 +1,11 @@
-"""Saved node positions (node-positions.md "Schemas", BD35, BD36)."""
+"""Saved node positions."""
 
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 # A saved document ID ("12") or a placeholder ID ("ph-gift_card-5f4bd08dab58"). There are no Misc
-# placeholders (3.5). Node IDs never contain card numbers (3.6, B13).
+# placeholders. Node IDs never contain card numbers.
 NODE_ID_PATTERN = r"^([1-9][0-9]{0,18}|ph-(transaction|gift_card|online_order)-[0-9a-f]{12})$"
 MAX_COORDINATE = 1_000_000
 MAX_ENTRIES = 5_000

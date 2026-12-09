@@ -1,5 +1,5 @@
-// Field checks and conversions for the document forms (documents-page.md, data-model.md).
-// Each check returns an error message starting with "Error:" (color-system), or null if valid.
+// Field checks and conversions for the document forms.
+// Each check returns an error message starting with "Error:", or null if valid.
 // Values are trimmed before they are checked, and an empty optional field is valid.
 
 export type FieldError = string | null;
@@ -16,7 +16,7 @@ export function addError(errors: Errors, id: string, error: FieldError) {
     }
 }
 
-// Digits-only ID and number fields, at most maxLength digits (D18, D25).
+// Digits-only ID and number fields, at most maxLength digits.
 export function checkDigits(value: string, maxLength: number, required: boolean): FieldError {
     const v = value.trim();
     if (v === "") return required ? REQUIRED : null;
@@ -32,7 +32,7 @@ export function checkText(value: string, required: boolean, maxLength = 200): Fi
     return null;
 }
 
-// MM-DD-YYYY, and it must be a real calendar date (D17, D18).
+// MM-DD-YYYY, and it must be a real calendar date.
 export function checkDate(value: string, required: boolean): FieldError {
     const v = value.trim();
     if (v === "") return required ? REQUIRED : null;
@@ -58,9 +58,9 @@ export function checkTime(value: string, required: boolean): FieldError {
     return /^([01][0-9]|2[0-3])[0-5][0-9]$/.test(v) ? null : "Error: Use military time HHMM, for example 1805.";
 }
 
-// ---- Input filters (D17, D18) ----
+// ---- Input filters ----
 // TextField runs these as the user types, so a field can only ever hold characters of its
-// format. The check functions above still run on blur and on Save (UI-13).
+// format. The check functions above still run on blur and on Save.
 
 // Keeps only the digits.
 export function filterDigits(raw: string): string {
@@ -77,7 +77,7 @@ export function maskDate(raw: string): string {
     return out;
 }
 
-// Military time has no colon. On blur, 1 to 3 digits are padded with leading zeros, so
+// On blur, 1 to 3 digits are padded with leading zeros, so
 // "900" becomes "0900". Anything else is left for checkTime to judge.
 export function padTime(value: string): string {
     const v = value.trim();
@@ -91,8 +91,8 @@ export function filterMoney(raw: string, allowNegative: boolean): string {
     return (negative ? "-" : "") + raw.replace(/[^0-9.,$]/g, "");
 }
 
-// "1805" -> "18:05", the format the backend stores (data-model Time24). Call only after
-// checkTime passed.
+// "1805" -> "18:05", the format the backend stores (Time24 in the backend's schemas/common.py). 
+// Call only after checkTime passed.
 export function toTime24(value: string): string {
     const v = value.trim();
     return `${v.slice(0, 2)}:${v.slice(2)}`;
@@ -131,6 +131,17 @@ export function checkMoney(value: string, required: boolean, allowNegative: bool
     return null;
 }
 
+// A Gift Card needs exactly one history row marked as its activation.
+export const NO_ACTIVATION = "Error: Mark one history row as the activation.";
+
+// A history row's amount. Rows are signed, but the Activation row can't be negative.
+export function checkHistoryAmount(value: string, isActivation: boolean): FieldError {
+    const error = checkMoney(value, false, true);
+    if (error) return error;
+    const cents = parseMoney(value.trim());
+    return isActivation && cents !== null && cents < 0 ? "Error: The activation amount can't be negative." : null;
+}
+
 // Shows cents as "$1,234.50" or "-$25.00".
 export function formatMoney(cents: number): string {
     const text = (Math.abs(cents) / 100).toLocaleString("en-US", {
@@ -140,7 +151,7 @@ export function formatMoney(cents: number): string {
     return cents < 0 ? `-$${text}` : `$${text}`;
 }
 
-// Trimmed text, or null when empty (data-model "General rules").
+// Trimmed text, or null when empty.
 export function optional(value: string): string | null {
     const v = value.trim();
     return v === "" ? null : v;

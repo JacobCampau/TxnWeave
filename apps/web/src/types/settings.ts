@@ -1,6 +1,6 @@
 import type { DocumentType } from "./document";
 
-// Investigation settings (data-model.md "Investigation settings", BD29). Colors are palette
+// Investigation settings. Colors are palette
 // token names; palette.ts turns them into hex.
 export type NodeColorToken = "ink" | "slate" | "mist" | "rose" | "crimson";
 export type EdgeColorToken = "ink" | "slate" | "crimson";
@@ -28,7 +28,7 @@ export interface InvestigationSettingsOut extends InvestigationSettings {
     is_default: boolean;
 }
 
-// D9's styles (BD29). Must match DEFAULT_SETTINGS in the backend's schemas/settings.py.
+// The default styles. Must match DEFAULT_SETTINGS in the backend's schemas/settings.py.
 export const DEFAULT_SETTINGS: InvestigationSettings = {
     node_styles: {
         transaction: { color: "slate", shape: "ellipse" },
@@ -39,7 +39,7 @@ export const DEFAULT_SETTINGS: InvestigationSettings = {
     important_edge_color: "ink",
 };
 
-// The dropdown choices (D27), in display order.
+// The dropdown choices, in display order.
 export const NODE_COLOR_OPTIONS: { value: NodeColorToken; label: string }[] = [
     { value: "ink", label: "Ink" },
     { value: "slate", label: "Slate" },
@@ -48,7 +48,7 @@ export const NODE_COLOR_OPTIONS: { value: NodeColorToken; label: string }[] = [
     { value: "crimson", label: "Crimson" },
 ];
 
-// Rose and mist fail 3:1 against the mist canvas, so they are left out for edges (D27).
+// Rose and mist fail 3:1 against the mist canvas, so they are left out for edges.
 export const EDGE_COLOR_OPTIONS: { value: EdgeColorToken; label: string }[] = [
     { value: "ink", label: "Ink" },
     { value: "slate", label: "Slate" },

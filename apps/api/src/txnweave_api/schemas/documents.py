@@ -1,8 +1,8 @@
-"""Document schemas (data-model.md "Pydantic schema split").
+"""Document schemas.
 
 `*In` models are strict request bodies for POST and PUT. `*Out` models have the same fields,
 all optional (a placeholder knows only some of them), plus id, status, title and
-referenced_by. `DocumentIn` / `DocumentOut` are unions picked by the `type` field (B9).
+referenced_by. `DocumentIn` / `DocumentOut` are unions picked by the `type` field.
 """
 
 import datetime as dt  # imported as a module: some fields are themselves named `date`
@@ -11,11 +11,11 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from txnweave_api.schemas.common import (
-    ActivationAmountCents,
     AmountCents,
     DocumentStatus,
     DocumentType,
     GiftCardNumber,
+    HistoryRowType,
     MatchQuality,
     Notes,
     OptionalGiftCardNumber,
@@ -44,11 +44,11 @@ class StrictIn(BaseModel):
 class PaymentIn(StrictIn):
     type: PaymentType
     gift_card_number: OptionalGiftCardNumber = None
-    amount_cents: AmountCents  # transaction view (BD25)
+    amount_cents: AmountCents  # transaction view
 
     @model_validator(mode="after")
     def card_number_only_for_gift_cards(self) -> "PaymentIn":
-        # The messages never include the number itself (B13).
+        # The messages never include the number itself.
         if self.type == "gift_card" and self.gift_card_number is None:
             raise ValueError("A gift card payment needs a gift card number")
         if self.type != "gift_card" and self.gift_card_number is not None:
@@ -56,20 +56,36 @@ class PaymentIn(StrictIn):
         return self
 
 
-class GiftCardActivationIn(StrictIn):
-    transaction_number: TxnNumber
-    date: dt.date
-    time: Time24
-    store_number: OptionalStoreNumber = None
-    amount_cents: ActivationAmountCents | None = None  # card view, never negative
-
-
 class GiftCardHistoryEntryIn(StrictIn):
-    transaction_number: TxnNumber
+    """One row of a card's history: a Transaction or an Online Order. Exactly one row of a card
+    is marked as its activation. For an order row, date and time are the order's placed date
+    and time."""
+
+    type: HistoryRowType
+    transaction_number: OptionalTxnNumber = None  # transaction rows only
+    order_number: OptionalOrderNumber = None  # online order rows only
     date: dt.date
     time: Time24
-    store_number: OptionalStoreNumber = None
-    amount_cents: AmountCents | None = None  # card view (BD25)
+    store_number: OptionalStoreNumber = None  # either row type
+    amount_cents: AmountCents | None = None  # card view
+    activation: bool = False
+
+    @model_validator(mode="after")
+    def number_matches_type(self) -> "GiftCardHistoryEntryIn":
+        # The messages never include the number itself.
+        if self.type == "transaction":
+            if self.transaction_number is None:
+                raise ValueError("A transaction history row needs a transaction number")
+            if self.order_number is not None:
+                raise ValueError("Only online order history rows can have an order number")
+        else:
+            if self.order_number is None:
+                raise ValueError("An online order history row needs an order number")
+            if self.transaction_number is not None:
+                raise ValueError("Only transaction history rows can have a transaction number")
+        if self.activation and self.amount_cents is not None and self.amount_cents < 0:
+            raise ValueError("The activation row's amount can't be negative")
+        return self
 
 
 class TransactionIn(StrictIn):
@@ -77,7 +93,7 @@ class TransactionIn(StrictIn):
     transaction_number: TxnNumber
     date: dt.date
     time: Time24
-    store_number: StoreNumber  # required (BD26)
+    store_number: StoreNumber  # required
     register_number: OptionalRegisterNumber = None
     payments: list[PaymentIn] = Field(min_length=1)
     notes: Notes = None
@@ -87,10 +103,15 @@ class TransactionIn(StrictIn):
 class GiftCardIn(StrictIn):
     type: Literal["gift_card"]
     gift_card_number: GiftCardNumber
-    activation: GiftCardActivationIn
-    history: list[GiftCardHistoryEntryIn] = []
+    history: list[GiftCardHistoryEntryIn] = Field(min_length=1)
     notes: Notes = None
     important: bool = False
+
+    @model_validator(mode="after")
+    def exactly_one_activation(self) -> "GiftCardIn":
+        if sum(row.activation for row in self.history) != 1:
+            raise ValueError("Mark exactly one history row as the activation")
+        return self
 
 
 class OnlineOrderIn(StrictIn):
@@ -108,7 +129,7 @@ class OnlineOrderIn(StrictIn):
 
 class MiscIn(StrictIn):
     type: Literal["misc"]
-    name: ShortText  # not unique (BD16)
+    name: ShortText  # not unique
     date: dt.date
     time: Time24
     transaction_number: OptionalTxnNumber = None
@@ -122,7 +143,7 @@ DocumentIn = Annotated[TransactionIn | GiftCardIn | OnlineOrderIn | MiscIn, Fiel
 
 
 class ImportanceIn(StrictIn):
-    """BD28: the PATCH body. Only the flag; any other field is a 422."""
+    """The PATCH body. Only the flag; any other field is a 422."""
 
     important: bool
 
@@ -145,20 +166,15 @@ class PaymentOut(BaseModel):
     amount_cents: int | None = None  # null only on a placeholder's prefilled row
 
 
-class GiftCardActivationOut(BaseModel):
-    transaction_number: str | None = None
-    date: dt.date | None = None
-    time: str | None = None
-    store_number: str | None = None
-    amount_cents: int | None = None
-
-
 class GiftCardHistoryEntryOut(BaseModel):
-    transaction_number: str
+    type: HistoryRowType
+    transaction_number: str | None = None
+    order_number: str | None = None
     date: dt.date
     time: str
     store_number: str | None = None
     amount_cents: int | None = None
+    activation: bool = False
 
 
 class DocumentOutBase(BaseModel):
@@ -166,7 +182,7 @@ class DocumentOutBase(BaseModel):
     investigation_id: int
     status: DocumentStatus
     title: str
-    important: bool = False  # always false on placeholders (BD27)
+    important: bool = False  # always false on placeholders
     notes: str | None = None
     referenced_by: list[DocumentRef] = []
     created_at: dt.datetime | None = None  # null for placeholders
@@ -186,8 +202,11 @@ class TransactionOut(DocumentOutBase):
 class GiftCardOut(DocumentOutBase):
     type: Literal["gift_card"]
     gift_card_number: str | None = None
-    activation: GiftCardActivationOut | None = None
-    history: list[GiftCardHistoryEntryOut] = []
+    history: list[GiftCardHistoryEntryOut] = []  # a placeholder's rows are never the activation
+
+    def activation_row(self) -> GiftCardHistoryEntryOut | None:
+        """The row marked as the activation. None on a placeholder."""
+        return next((row for row in self.history if row.activation), None)
 
 
 class OnlineOrderOut(DocumentOutBase):

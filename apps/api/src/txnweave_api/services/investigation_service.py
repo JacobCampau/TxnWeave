@@ -1,4 +1,4 @@
-"""Investigations: create, list, get, rename and delete (api.md section 1, BD32)."""
+"""Investigations: create, list, get, rename and delete."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,7 +13,7 @@ def to_out(session: Session, investigation: models.Investigation) -> Investigati
     documents = document_service.list_documents(session, investigation.id)
     saved_count = sum(1 for doc in documents if doc.status == "complete")
 
-    # B16: "unsaved" means changed since the last CSV save. Timestamps are ISO text in the same
+    # "unsaved" means changed since the last CSV save. Timestamps are ISO text in the same
     # format, so comparing the strings compares the times.
     exported_at = investigation.last_exported_at
     if exported_at is None:
@@ -34,7 +34,7 @@ def to_out(session: Session, investigation: models.Investigation) -> Investigati
 
 
 def list_investigations(session: Session) -> list[InvestigationOut]:
-    """Newest `updated_at` first: "Resume last session" uses the first one (api.md 1.2)."""
+    """Newest `updated_at` first: "Resume last session" uses the first one."""
     rows = session.scalars(
         select(models.Investigation).order_by(models.Investigation.updated_at.desc(), models.Investigation.id.desc())
     )
@@ -54,7 +54,7 @@ def get_investigation(session: Session, investigation_id: int) -> InvestigationO
 
 
 def rename_investigation(session: Session, investigation_id: int, data: InvestigationUpdate) -> InvestigationOut:
-    """BD32: trimmed (by the schema); empty becomes null. The name is exported, so a rename
+    """Trimmed (by the schema); empty becomes null. The name is exported, so a rename
     counts as a change (updated_at)."""
     investigation = require_investigation(session, investigation_id)
     investigation.name = data.name or None
@@ -64,6 +64,6 @@ def rename_investigation(session: Session, investigation_id: int, data: Investig
 
 
 def delete_investigation(session: Session, investigation_id: int) -> None:
-    """Cascades to all its documents (api.md 1.3)."""
+    """Cascades to all its documents."""
     session.delete(require_investigation(session, investigation_id))
     session.commit()

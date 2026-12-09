@@ -27,9 +27,9 @@ interface NodeEditorProps {
     onDirtyChange: (dirty: boolean) => void;
 }
 
-// The form pane of the Documents page (UI-10, UI-12): the right form for the document's type,
+// The form pane of the Documents page: the right form for the document's type,
 // empty for a new document, filled in for a saved one, or prefilled for an incomplete node.
-// Delete is offered only for saved documents (UI-35).
+// Delete is offered only for saved documents.
 export default function NodeEditor({ target, referencedBy, onSave, onCancel, onDelete, onDirtyChange }: NodeEditorProps) {
     const shared = { onSave, onCancel, onDirtyChange };
 

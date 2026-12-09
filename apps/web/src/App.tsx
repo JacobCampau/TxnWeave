@@ -33,19 +33,19 @@ export default function App() {
     );
 }
 
-// The UI-2 question, waiting for an answer.
+// The "Save first?" question before replacing an investigation, waiting for an answer.
 interface LeavingPrompt {
     previous: Investigation;
     resolve: (proceed: boolean) => void;
 }
 
-// App shell (D1): top bar, the routed page, and the footer. It holds the active investigation.
-// Nothing about it is kept in the browser (D34): every open and reload starts at StartDialog.
+// App shell: top bar, the routed page, and the footer. It holds the active investigation.
+// Nothing about it is kept in the browser: every open and reload starts at StartDialog.
 function Shell() {
     const navigate = useNavigate();
     const location = useLocation();
     const showToast = useToast();
-    // null: no active investigation, so StartDialog is shown (UI-1).
+    // null: no active investigation, so StartDialog is shown.
     const [investigation, setInvestigation] = useState<Investigation | null>(null);
     // Saved documents and incomplete nodes, as the backend returns them.
     const [documents, setDocuments] = useState<ListedDocument[]>([]);
@@ -55,17 +55,17 @@ function Shell() {
     const [starting, setStarting] = useState(false); // StartDialog's New is in progress
     const [startError, setStartError] = useState<string | null>(null);
     const [leaving, setLeaving] = useState<LeavingPrompt | null>(null);
-    // True while the open Documents form, or the settings page's appearance, has unsaved edits
-    // (UI-14, UI-22). These are edits not yet sent
-    // to the server, unlike has_unsaved_changes, which means "not yet in a CSV file" (B16).
+    // True while the open Documents form, or the settings page's appearance, has unsaved edits.
+    // These are edits not yet sent
+    // to the server, unlike has_unsaved_changes, which means "not yet in a CSV file".
     const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
     // A tab the user clicked while edits were unsaved, waiting on "Discard changes?".
     const [pendingPath, setPendingPath] = useState<string | null>(null);
-    // The Documents list's search, filters and sort (UI-28). Held here so they survive switching
+    // The Documents list's search, filters and sort. Held here so they survive switching
     // pages; reset when a different investigation becomes active. Never in the URL or storage.
     const [listView, setListView] = useState<ListView>(DEFAULT_LIST_VIEW);
-    // Where the current Load started (its errors go inline or to a toast, D35), and the
-    // investigation it will replace (BD7).
+    // Where the current Load started (its errors go inline or to a toast), and the
+    // investigation it will replace.
     const loadSource = useRef<"start" | "topbar">("start");
     const loadPrevious = useRef<Investigation | null>(null);
 
@@ -81,7 +81,7 @@ function Shell() {
         },
     });
 
-    // ---- Leaving a page with unsaved edits (UI-14) ----
+    // ---- Leaving a page with unsaved edits ----
 
     function canLeaveTo(path: string): boolean {
         if (!hasUnsavedEdits || path === location.pathname) return true;
@@ -119,7 +119,7 @@ function Shell() {
         }
     }
 
-    // New, Resume and Load all land on the Investigation page (D34).
+    // New, Resume and Load all land on the Investigation page.
     async function activate(next: Investigation) {
         setInvestigation(next);
         setListView(DEFAULT_LIST_VIEW);
@@ -138,7 +138,7 @@ function Shell() {
         }
     }
 
-    // ---- Replacing an investigation (UI-2, BD7) ----
+    // ---- Replacing an investigation ----
 
     // Resolves true when it's fine to replace `previous`: it has no unsaved changes, or the
     // user chose Save first (and the save worked) or Discard.
@@ -154,7 +154,7 @@ function Shell() {
         resolve(choice === "save" ? await saveCsv(previous) : choice === "discard");
     }
 
-    // BD7: once replaced, the previous investigation is deleted; the CSV file is the archive.
+    // Once replaced, the previous investigation is deleted; the CSV file is the archive.
     async function retire(previous: Investigation | null, keepId: number) {
         if (!previous || previous.id === keepId) return;
         try {
@@ -199,7 +199,7 @@ function Shell() {
             if (investigation?.id === target.id) await refresh(target.id);
             return true;
         } catch (error) {
-            showToast(errorMessage(error), "error"); // UI-18
+            showToast(errorMessage(error), "error");
             return false;
         } finally {
             setExporting(false);
@@ -212,21 +212,21 @@ function Shell() {
             setInvestigation(await renameInvestigation(investigation.id, name));
             return true;
         } catch (error) {
-            showToast(errorMessage(error), "error"); // the old name stays (UI-25)
+            showToast(errorMessage(error), "error"); // the old name stays
             return false;
         }
     }
 
     // ---- Document writes ----
 
-    // Every write commits on the server straight away (B2). These throw on failure; the
+    // Every write commits on the server straight away. These throw on failure; the
     // Documents page shows the message.
     async function write<T>(id: number, action: () => Promise<T>): Promise<T> {
         setAutosave("saving");
         try {
             const result = await action();
             setAutosave("saved");
-            // Incomplete nodes, titles and referenced_by are all worked out by the backend (B4).
+            // Incomplete nodes, titles and referenced_by are all worked out by the backend.
             await Promise.all([loadDocuments(id), refresh(id)]);
             return result;
         } catch (error) {
@@ -235,7 +235,7 @@ function Shell() {
         }
     }
 
-    // After Delete investigation (D29) there is no active investigation: StartDialog (UI-1).
+    // After Delete investigation there is no active investigation: StartDialog.
     async function afterDelete() {
         setInvestigation(null);
         setDocuments([]);

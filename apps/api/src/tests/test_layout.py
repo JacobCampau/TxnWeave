@@ -1,4 +1,4 @@
-"""Saved node positions, checked against node-positions.md (acceptance criteria, BD35 to BD37)."""
+"""Saved node positions."""
 
 CARD = "6006491234567890123"
 
@@ -7,8 +7,11 @@ def gift_card(history=()):
     return {
         "type": "gift_card",
         "gift_card_number": CARD,
-        "activation": {"transaction_number": "11112222", "date": "2026-05-01", "time": "09:41", "store_number": "042"},
-        "history": list(history),
+        "history": [
+            {"type": "transaction", "transaction_number": "11112222", "date": "2026-05-01", "time": "09:41",
+             "store_number": "042", "activation": True},
+            *history,
+        ],
     }
 
 
@@ -48,7 +51,7 @@ def test_patch_then_graph_returns_the_positions(client, investigation_id):
     positions = graph_positions(client, iid)
     assert positions == {card["id"]: {"x": 140.5, "y": -32.0}, txn_ph: {"x": 260.0, "y": 18.25}}
 
-    # A node with no saved spot has no `position` key at all (4.5).
+    # A node with no saved spot has no `position` key at all.
     client.post(url(iid, "/documents"), json=transaction(number="99", card_payment=False))
     nodes = client.get(url(iid, "/graph")).json()["elements"]["nodes"]
     assert any("position" not in node for node in nodes)
@@ -113,7 +116,7 @@ def test_deleting_a_document_or_investigation_removes_rows(client, investigation
 
     session = next(app.dependency_overrides[get_session]())
     assert client.delete(url(iid)).status_code == 204
-    assert session.query(models.NodePosition).count() == 0  # cascade (8.5)
+    assert session.query(models.NodePosition).count() == 0  # cascade
 
 
 def test_promoted_gift_card_takes_the_placeholder_position(client, investigation_id):
@@ -130,7 +133,7 @@ def test_promoted_gift_card_takes_the_placeholder_position(client, investigation
 
 def test_unknown_store_transaction_placeholder_is_inherited(client, investigation_id):
     iid = investigation_id
-    history = [{"transaction_number": "777", "date": "2026-05-02", "time": "10:00", "store_number": None, "amount_cents": -500}]
+    history = [{"type": "transaction", "transaction_number": "777", "date": "2026-05-02", "time": "10:00", "store_number": None, "amount_cents": -500}]
     client.post(url(iid, "/documents"), json=gift_card(history=history))
     docs = client.get(url(iid, "/documents")).json()
     ph = next(d["id"] for d in docs if d["status"] == "incomplete" and d.get("transaction_number") == "777")

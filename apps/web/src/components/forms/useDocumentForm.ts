@@ -30,13 +30,13 @@ interface UseDocumentFormOptions<Draft> {
     validate: (draft: Draft) => ValidationResult;
     onSave: SaveHandler;
     onDirtyChange: (dirty: boolean) => void;
-    // An incomplete node: its missing required fields show as errors straight away (UI-12), and
-    // Save is always enabled, because saving it is what promotes it (UI-34).
+    // An incomplete node: its missing required fields show as errors straight away, and
+    // Save is always enabled, because saving it is what promotes it.
     isPlaceholder: boolean;
 }
 
 // Shared state for the four document forms. A form keeps its fields as typed text
-// (the "draft") and only converts them to a document when Save passes validation (UI-13).
+// (the "draft") and only converts them to a document when Save passes validation.
 // Returns `shell`, the props for FormShell.
 export function useDocumentForm<Draft>({
     initialDraft,
@@ -47,15 +47,15 @@ export function useDocumentForm<Draft>({
 }: UseDocumentFormOptions<Draft>) {
     const [draft, setDraft] = useState<Draft>(initialDraft);
     // The draft as it was last saved (or as the form opened). Comparing against it tells us
-    // whether there are unsaved changes (UI-14, UI-34).
+    // whether there are unsaved changes.
     const [baseline, setBaseline] = useState<Draft>(draft);
     const [errors, setErrors] = useState<Errors>(() => (isPlaceholder ? validate(draft).errors : {}));
-    // An error from the server, such as a duplicate key (B14).
+    // An error from the server, such as a duplicate key.
     const [formError, setFormError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
     // The fields the user has left at least once. Their errors follow the draft from then on,
-    // so a message appears on blur and goes away as soon as the value is fixed (UI-13).
+    // so a message appears on blur and goes away as soon as the value is fixed.
     const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
 
     const isDirty = JSON.stringify(draft) !== JSON.stringify(baseline);
@@ -109,7 +109,7 @@ export function useDocumentForm<Draft>({
         if (!result.doc) {
             setErrors(result.errors);
             setFormError(null);
-            // Move focus to the first invalid field (UI-13). Errors are keyed by element id,
+            // Move focus to the first invalid field. Errors are keyed by element id,
             // in field order.
             const firstId = Object.keys(result.errors)[0];
             if (firstId) {

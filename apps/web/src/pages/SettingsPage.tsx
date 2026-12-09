@@ -14,7 +14,7 @@ interface SettingsPageProps {
     investigationId: number;
     // Called after the investigation is deleted. App picks the next investigation to work on.
     onDeleted: () => Promise<void>;
-    onUnsavedEditsChange: (dirty: boolean) => void; // so leaving the page asks first (UI-22, UI-14)
+    onUnsavedEditsChange: (dirty: boolean) => void; // so leaving the page asks first
 }
 
 const UNEXPORTED_WARNING = "This investigation has changes that were never exported to CSV. They will be lost.";
@@ -24,13 +24,13 @@ function editable({ node_styles, important_edge_color }: InvestigationSettingsOu
     return { node_styles, important_edge_color };
 }
 
-// Investigation settings page (route "/settings", D26): Appearance (D27, D28, UI-21 to UI-23)
-// and the Investigation section with Delete investigation (D29, UI-24).
+// Investigation settings page (route "/settings"): Appearance
+// and the Investigation section with Delete investigation.
 export default function SettingsPage({ investigationId, onDeleted, onUnsavedEditsChange }: SettingsPageProps) {
     const navigate = useNavigate();
     const [investigation, setInvestigation] = useState<Investigation | null>(null);
-    // The values last loaded from or saved to the backend, and the user's local edits (UI-22:
-    // changes stay local until Save).
+    // The values last loaded from or saved to the backend, and the user's local edits
+    // (changes stay local until Save).
     const [saved, setSaved] = useState<InvestigationSettingsOut | null>(null);
     const [draft, setDraft] = useState<InvestigationSettings | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -40,7 +40,7 @@ export default function SettingsPage({ investigationId, onDeleted, onUnsavedEdit
     const [confirmingReset, setConfirmingReset] = useState(false);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-    // UI-21: load both, and show the error banner if either fails.
+    // Load both, and show the error banner if either fails.
     async function load() {
         setLoadError(null);
         try {
@@ -60,7 +60,7 @@ export default function SettingsPage({ investigationId, onDeleted, onUnsavedEdit
         void load();
     }, [investigationId]);
 
-    // UI-22: appearance edits not yet saved. Leaving the page then asks "Discard changes?".
+    // Appearance edits not yet saved. Leaving the page then asks "Discard changes?".
     const isDirty = saved !== null && draft !== null && JSON.stringify(draft) !== JSON.stringify(editable(saved));
     useEffect(() => {
         onUnsavedEditsChange(isDirty);
@@ -76,7 +76,7 @@ export default function SettingsPage({ investigationId, onDeleted, onUnsavedEdit
         setAppearanceError(null);
     }
 
-    // UI-22: blocked while two types look the same. A 422 from the backend shows as a summary.
+    // Blocked while two types look the same. A 422 from the backend shows as a summary.
     async function save() {
         if (!draft || saveDisabled) return;
         setBusy(true);
@@ -97,7 +97,7 @@ export default function SettingsPage({ investigationId, onDeleted, onUnsavedEdit
         }
     }
 
-    // UI-23: confirmed first; the backend returns the defaults.
+    // Confirmed first; the backend returns the defaults.
     async function reset() {
         setConfirmingReset(false);
         setBusy(true);
@@ -114,7 +114,7 @@ export default function SettingsPage({ investigationId, onDeleted, onUnsavedEdit
         }
     }
 
-    // UI-24: on failure nothing changes and an error toast appears; on success App starts the
+    // On failure nothing changes and an error toast appears; on success App starts the
     // next investigation and we go to the Investigation page.
     async function deleteAndLeave() {
         setConfirmingDelete(false);
@@ -177,7 +177,7 @@ export default function SettingsPage({ investigationId, onDeleted, onUnsavedEdit
                     <h2>Investigation</h2>
                     {investigation && (
                         <>
-                            {/* Read-only here; renaming is done on the TopBar (D30). */}
+                            {/* Read-only here; renaming is done on the TopBar. */}
                             <p>
                                 <strong>Name:</strong> {name}
                             </p>

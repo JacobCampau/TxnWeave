@@ -2,7 +2,7 @@ import type { Core } from "cytoscape";
 import type { Point, Positions } from "../types/graph";
 import { runCose } from "./cytoscapeConfig";
 
-// Placing new nodes on a graph that already has saved positions (D38, UI-38 step 3). A "new node"
+// Placing new nodes on a graph that already has saved positions. A "new node"
 // is any node the backend sent without a `position`. Only the new nodes and the nodes nearest to
 // them may move; every other node stays exactly where it was saved.
 //
@@ -18,7 +18,7 @@ const MOVED_THRESHOLD = 0.5; // px; smaller changes aren't worth saving
 
 export interface PlacementInput {
     placed: ReadonlyMap<string, Point>; // nodes with a saved position
-    newIds: readonly string[]; // nodes without one, in backend order (3.12)
+    newIds: readonly string[]; // nodes without one, in backend order
     neighbors: ReadonlyMap<string, readonly string[]>; // node ID to the IDs one edge away, either direction
 }
 
@@ -99,7 +99,7 @@ function neighborMap(cy: Core): Map<string, string[]> {
     return map;
 }
 
-// Places the new nodes on the live graph (D38) and resolves to the IDs whose position changed:
+// Places the new nodes on the live graph and resolves to the IDs whose position changed:
 // the new nodes plus every node the layout moved by more than 0.5 px. Those are the ones to PATCH.
 export async function placeNewNodes(cy: Core, newIds: readonly string[]): Promise<string[]> {
     const newSet = new Set(newIds);

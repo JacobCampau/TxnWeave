@@ -1,9 +1,9 @@
-"""Documents: create, update, delete, list and get (api.md section 2), the duplicate-key check
-(B14, BD4), and conversion between ORM rows and schemas.
+"""Documents: create, update, delete, list and get, the duplicate-key check,
+and conversion between ORM rows and schemas.
 
-Every successful write commits straight away and updates the investigation's `updated_at`
-(api.md 2.6, B2). Placeholders are never stored: list and get run the relationship resolution
-over the saved documents each time (B4).
+Every successful write commits straight away and updates the investigation's `updated_at`.
+Placeholders are never stored: list and get run the relationship resolution
+over the saved documents each time.
 """
 
 import logging
@@ -17,7 +17,6 @@ from txnweave_api.db import models
 from txnweave_api.schemas.common import DocumentStatus, DocumentType
 from txnweave_api.schemas.documents import (
     AnyDocumentOut,
-    GiftCardActivationOut,
     GiftCardHistoryEntryOut,
     GiftCardIn,
     GiftCardOut,
@@ -74,7 +73,7 @@ def _load_saved(session: Session, investigation_id: int) -> list[models.Document
 
 
 def to_out(row: models.Document) -> AnyDocumentOut:
-    """A saved document as its `*Out` schema, with its title (BD24). `referenced_by` is filled
+    """A saved document as its `*Out` schema, with its title. `referenced_by` is filled
     in later by list_documents."""
     base = {
         "id": str(row.id),
@@ -112,20 +111,16 @@ def to_out(row: models.Document) -> AnyDocumentOut:
             type="gift_card",
             title=gift_card_title(g.gift_card_number),
             gift_card_number=g.gift_card_number,
-            activation=GiftCardActivationOut(
-                transaction_number=g.activation_transaction_number,
-                date=date.fromisoformat(g.activation_date),
-                time=g.activation_time,
-                store_number=g.activation_store_number,
-                amount_cents=g.activation_amount_cents,
-            ),
             history=[
                 GiftCardHistoryEntryOut(
+                    type=h.type,
                     transaction_number=h.transaction_number,
+                    order_number=h.order_number,
                     date=date.fromisoformat(h.date),
                     time=h.time,
                     store_number=h.store_number,
                     amount_cents=h.amount_cents,
+                    activation=h.is_activation,
                 )
                 for h in row.history_entries
             ],
@@ -162,7 +157,7 @@ def to_out(row: models.Document) -> AnyDocumentOut:
 
 
 def document_order(doc: AnyDocumentOut) -> tuple:
-    """3.12: by type, then by key tuple or name, then by id. The graph uses it too."""
+    """By type, then by key tuple or name, then by id. The graph uses it too."""
     if isinstance(doc, TransactionOut):
         key: tuple = (
             doc.transaction_number or "",
@@ -192,7 +187,7 @@ def list_documents(
     types: Sequence[DocumentType] | None = None,
     status: DocumentStatus | None = None,
 ) -> list[AnyDocumentOut]:
-    """Saved documents and placeholders, each with its `referenced_by` (api.md GET documents)."""
+    """Saved documents and placeholders, each with its `referenced_by` (GET documents)."""
     saved = saved_documents(session, investigation_id)
     resolution = resolve(investigation_id, saved)
 
@@ -208,7 +203,7 @@ def list_documents(
 
 
 def get_document(session: Session, investigation_id: int, doc_id: str) -> AnyDocumentOut:
-    """Works for placeholder IDs too (api.md)."""
+    """Works for placeholder IDs too."""
     for doc in list_documents(session, investigation_id):
         if doc.id == doc_id:
             return doc
@@ -219,7 +214,7 @@ def get_document(session: Session, investigation_id: int, doc_id: str) -> AnyDoc
 
 
 def _saved_row(session: Session, investigation_id: int, doc_id: str) -> models.Document:
-    """The saved document to change or delete. Placeholders can't be changed (api.md 2.5)."""
+    """The saved document to change or delete. Placeholders can't be changed."""
     require_investigation(session, investigation_id)
     if doc_id.startswith("ph-"):
         raise AppError(
@@ -234,7 +229,7 @@ def _saved_row(session: Session, investigation_id: int, doc_id: str) -> models.D
 
 
 def _check_unique(session: Session, investigation_id: int, data: DocumentIn, exclude_id: int | None) -> None:
-    """B14 / BD4: a key that already belongs to another saved document in the same investigation
+    """A key that already belongs to another saved document in the same investigation
     is a 409 with `existing_id`. Matching a placeholder is never a conflict (that's promotion)."""
     D = models.Document
     existing_id: int | None = None
@@ -253,7 +248,7 @@ def _check_unique(session: Session, investigation_id: int, data: DocumentIn, exc
         ).all()
         wanted = transaction_key(data)
         for doc_id, store, register in rows:
-            # The full key tuple: a blank register counts as "" (BD1).
+            # The full key tuple: a blank register counts as "".
             if doc_id != exclude_id and (store, register or "") == wanted[2:]:
                 existing_id = doc_id
                 break
@@ -266,7 +261,7 @@ def _check_unique(session: Session, investigation_id: int, data: DocumentIn, exc
             .join(G, G.document_id == D.id)
             .where(D.investigation_id == investigation_id, G.gift_card_number == data.gift_card_number, D.id != (exclude_id or -1))
         )
-        message = "A gift card with this number already exists."  # never echo the number (B13)
+        message = "A gift card with this number already exists."  # never echo the number
 
     elif isinstance(data, OnlineOrderIn):
         O = models.OnlineOrderDetails
@@ -277,7 +272,7 @@ def _check_unique(session: Session, investigation_id: int, data: DocumentIn, exc
         )
         message = "An online order with this number already exists."
 
-    # Misc has no key (B14).
+    # Misc has no key.
     if existing_id is not None:
         raise AppError(409, "duplicate_key", message, existing_id=str(existing_id))
 
@@ -306,20 +301,18 @@ def _apply_fields(row: models.Document, data: DocumentIn) -> None:
     elif isinstance(data, GiftCardIn):
         details = row.gift_card or models.GiftCardDetails()
         details.gift_card_number = data.gift_card_number
-        details.activation_transaction_number = data.activation.transaction_number
-        details.activation_date = data.activation.date.isoformat()
-        details.activation_time = data.activation.time
-        details.activation_store_number = data.activation.store_number
-        details.activation_amount_cents = data.activation.amount_cents
         row.gift_card = details
         row.history_entries = [
             models.GiftCardHistoryEntry(
                 position=i,
+                type=h.type,
                 transaction_number=h.transaction_number,
+                order_number=h.order_number,
                 date=h.date.isoformat(),
                 time=h.time,
                 store_number=h.store_number,
                 amount_cents=h.amount_cents,
+                is_activation=h.activation,
             )
             for i, h in enumerate(data.history)
         ]
@@ -353,17 +346,17 @@ def insert_document(session: Session, investigation: models.Investigation, data:
     return row
 
 
-# ---- Promotion keeps the position (BD37, node-positions.md 8.6) ----
+# ---- Promotion keeps the position ----
 
 
 def _placeholder_ids(session: Session, investigation_id: int, doc_type: DocumentType) -> list[str]:
-    """The current placeholder IDs of one type, in graph order (3.12)."""
+    """The current placeholder IDs of one type, in graph order."""
     placeholders = resolve(investigation_id, saved_documents(session, investigation_id)).placeholders
     return [p.id for p in sorted(placeholders, key=document_order) if p.type == doc_type]
 
 
 def _placeholders_before(session: Session, investigation_id: int, doc_type: DocumentType) -> list[str] | None:
-    """Step 1 of 8.6. None means "skip the carry-over" (Misc has no placeholders, or it failed)."""
+    """First half of the position carry-over: the placeholder IDs before the write. None means "skip the carry-over" (Misc has no placeholders, or it failed)."""
     if doc_type == "misc":
         return None
     try:
@@ -374,8 +367,8 @@ def _placeholders_before(session: Session, investigation_id: int, doc_type: Docu
 
 
 def _carry_over_position(session: Session, investigation_id: int, row: models.Document, before: list[str] | None) -> None:
-    """Steps 2 to 5 of 8.6, after the write and before its commit. Runs in a savepoint, so a
-    failure undoes only the position change. Only the error type is logged, never data (6.2)."""
+    """Second half of the position carry-over, after the write and before its commit. Runs in a savepoint, so a
+    failure undoes only the position change. Only the error type is logged, never data."""
     if before is None:
         return
     try:
@@ -404,7 +397,7 @@ def create_document(session: Session, investigation_id: int, data: DocumentIn) -
 
 
 def update_document(session: Session, investigation_id: int, doc_id: str, data: DocumentIn) -> AnyDocumentOut:
-    """PUT replaces the whole document (api.md 2.3). The type can't change."""
+    """PUT replaces the whole document. The type can't change."""
     row = _saved_row(session, investigation_id, doc_id)
     if data.type != row.type:
         raise AppError(422, "type_change_not_allowed", "A document's type can't be changed.")
@@ -421,7 +414,7 @@ def update_document(session: Session, investigation_id: int, doc_id: str, data: 
 
 
 def set_importance(session: Session, investigation_id: int, doc_id: str, important: bool) -> AnyDocumentOut:
-    """BD28: sets only the flag. It is a document write (2.11), so `updated_at` moves too."""
+    """Sets only the flag. It is a document write, so `updated_at` moves too."""
     row = _saved_row(session, investigation_id, doc_id)  # 409 on a placeholder, 404 if missing
     now = now_iso()
     row.important = important
@@ -432,10 +425,10 @@ def set_importance(session: Session, investigation_id: int, doc_id: str, importa
 
 
 def delete_document(session: Session, investigation_id: int, doc_id: str) -> None:
-    """References to it re-resolve on the next read (api.md 2.4): to another match, a
+    """References to it re-resolve on the next read: to another match, a
     placeholder, or an ambiguous set."""
     row = _saved_row(session, investigation_id, doc_id)
     row.investigation.updated_at = now_iso()
-    layout_service.delete_position(session, investigation_id, str(row.id))  # 8.5
+    layout_service.delete_position(session, investigation_id, str(row.id))
     session.delete(row)
     session.commit()

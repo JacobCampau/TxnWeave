@@ -7,7 +7,7 @@ import type { Positions } from "../types/graph";
 
 type Orientation = "landscape" | "portrait";
 
-// D36: the two image sizes.
+// The two image sizes.
 const SIZES: Record<Orientation, { width: number; height: number }> = {
     landscape: { width: 1920, height: 1080 },
     portrait: { width: 1080, height: 1920 },
@@ -18,13 +18,13 @@ const LEGEND_MARGIN = 24; // px from the image's bottom-left corner
 interface ExportDialogProps {
     open: boolean;
     cy: Core | null;
-    legendRef: RefObject<SVGSVGElement | null>; // set only while the legend is on (D37)
+    legendRef: RefObject<SVGSVGElement | null>; // set only while the legend is on
     fileName: string; // "<investigation-name>-graph.png"
     onClose: () => void;
     onError: (message: string) => void;
 }
 
-// The positions and view from just before the dialog opened: the saved positions (D8).
+// The positions and view from just before the dialog opened: the saved positions.
 interface Snapshot {
     positions: Positions;
     zoom: number;
@@ -48,12 +48,12 @@ function blobToImage(blob: Blob): Promise<HTMLImageElement> {
     });
 }
 
-// The legend overlay as an image, for the PNG (D37).
+// The legend overlay as an image, for the PNG.
 function svgToImage(svg: SVGSVGElement): Promise<HTMLImageElement> {
     return blobToImage(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }));
 }
 
-// Export PNG with a live orientation preview (D36, UI-32). Choosing Landscape or Portrait lays the
+// Export PNG with a live orientation preview. Choosing Landscape or Portrait lays the
 // on-screen graph out in that shape so the user sees what they will get. Export and Cancel both
 // put every node back where it was saved; nothing is ever sent to the layout API.
 export default function ExportDialog({ open, cy, legendRef, fileName, onClose, onError }: ExportDialogProps) {
@@ -63,7 +63,7 @@ export default function ExportDialog({ open, cy, legendRef, fileName, onClose, o
     const [busy, setBusy] = useState(false);
     const titleId = useId();
 
-    // Opening: remember the saved positions, stop dragging, and apply Landscape (UI-32).
+    // Opening: remember the saved positions, stop dragging, and apply Landscape.
     useEffect(() => {
         const dialog = dialogRef.current;
         if (!dialog || !cy) return;
@@ -123,7 +123,7 @@ export default function ExportDialog({ open, cy, legendRef, fileName, onClose, o
             context.fillRect(0, 0, width, height);
             context.drawImage(graph, (width - graph.width) / 2, (height - graph.height) / 2);
 
-            // The legend is in the image only while it is on (D37).
+            // The legend is in the image only while it is on.
             if (legendRef.current) {
                 const legend = await svgToImage(legendRef.current);
                 context.drawImage(legend, LEGEND_MARGIN, height - LEGEND_MARGIN - legend.height);
@@ -140,7 +140,7 @@ export default function ExportDialog({ open, cy, legendRef, fileName, onClose, o
             onError("Error: Couldn't create the PNG. Try again.");
         } finally {
             setBusy(false);
-            close(); // UI-32: Export restores the saved positions too
+            close(); // Export restores the saved positions too
         }
     }
 

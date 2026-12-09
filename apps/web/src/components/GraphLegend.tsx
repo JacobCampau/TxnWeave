@@ -5,8 +5,8 @@ import type { InvestigationSettings } from "../types/settings";
 import { NodeShapeSvg } from "./StylePreview";
 
 interface GraphLegendProps {
-    settings: InvestigationSettings; // each type's current shape and fill (D27, UI-29)
-    svgRef?: Ref<SVGSVGElement>; // the export draws this exact SVG into the PNG (D37)
+    settings: InvestigationSettings; // each type's current shape and fill
+    svgRef?: Ref<SVGSVGElement>; // the export draws this exact SVG into the PNG
 }
 
 const ROW = 26;
@@ -15,7 +15,7 @@ const PAD = 10;
 const WIDTH = 190;
 const FONT = "12px system-ui, sans-serif"; // set on the SVG itself, so the exported image matches
 
-// The legend overlay, bottom-left on the canvas (D37, UI-33). It is one self-contained <svg>
+// The legend overlay, bottom-left on the canvas. It is one self-contained <svg>
 // (colors from palette.ts, font set inline) so the PNG export can draw it as an image.
 export default function GraphLegend({ settings, svgRef }: GraphLegendProps) {
     const sampleShape = settings.node_styles.transaction.shape;
@@ -58,7 +58,7 @@ export default function GraphLegend({ settings, svgRef }: GraphLegendProps) {
                 </g>
             ))}
 
-            {/* Incomplete: 75% opacity and a dashed border (D9). */}
+            {/* Incomplete: 75% opacity and a dashed border. */}
             <NodeShapeSvg
                 shape={sampleShape}
                 x={PAD}
@@ -72,12 +72,12 @@ export default function GraphLegend({ settings, svgRef }: GraphLegendProps) {
             />
             {label(4, "Incomplete")}
 
-            {/* Important node: a double ink border (D31), drawn as a wide ink line with a mist gap. */}
+            {/* Important node: a double ink border, drawn as a wide ink line with a mist gap. */}
             <NodeShapeSvg shape={sampleShape} x={PAD} y={rowY(5)} size={CHIP} fill={sampleFill} stroke={palette.ink} strokeWidth={5} />
             <NodeShapeSvg shape={sampleShape} x={PAD} y={rowY(5)} size={CHIP} fill="none" stroke={palette.mist} strokeWidth={1.5} />
             {label(5, "Important")}
 
-            {/* Important connection: a 4px line in the settings color (D31, D27). */}
+            {/* Important connection: a 4px line in the settings color. */}
             <line
                 x1={PAD}
                 y1={rowY(6) + CHIP / 2}

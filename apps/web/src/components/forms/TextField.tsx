@@ -1,7 +1,6 @@
 import { filterDigits, filterMoney, maskDate, padTime } from "../../documents/fieldRules";
 
-// What a field accepts as the user types (D17, D18, documents-page "MaskedInput, MoneyInput,
-// DigitsInput"). Other characters are dropped before they reach the form.
+// What a field accepts as the user types. Other characters are dropped before they reach the form.
 //  - digits: ID and number fields
 //  - date: MM-DD-YYYY, the dashes are added automatically
 //  - time: military time HHMM, no colon; 1 to 3 digits are padded with zeros on blur
@@ -33,9 +32,9 @@ function inputModeFor(format: FieldFormat | undefined) {
 }
 
 // One labelled text input (or textarea) with its hint and error message.
-// Required fields show "*" (documents-page.md). An input in error gets the error style
+// Required fields show "*". An input in error gets the error style
 // and is linked to its message with aria-describedby (color-system: "Input in error").
-// Validation on blur (UI-13) is handled by FormShell for every field at once.
+// Validation on blur is handled by FormShell for every field at once.
 interface TextFieldProps {
     id: string;
     label: string;

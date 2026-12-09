@@ -7,8 +7,16 @@ const CARD = "6006491234567890123";
 const card: ListedDocument = {
     id: "1", type: "gift_card", status: "complete", title: "Gift Card …0123", notes: null, important: true,
     referenced_by: [], gift_card_number: CARD,
-    activation: { transaction_number: "11112222", date: "2026-05-01", time: "09:41", store_number: "042", amount_cents: 5000 },
-    history: [],
+    history: [
+        {
+            type: "online_order", transaction_number: null, order_number: "88812345", date: "2026-06-20", time: "09:30",
+            store_number: "017", amount_cents: -2000, activation: false,
+        },
+        {
+            type: "transaction", transaction_number: "11112222", order_number: null, date: "2026-05-01", time: "09:41",
+            store_number: "042", amount_cents: 5000, activation: true,
+        },
+    ],
 };
 const paidWithCard: ListedDocument = {
     id: "2", type: "transaction", status: "complete", title: "Transaction 00482913 · 03-14-2026 · Store 042",
@@ -24,12 +32,30 @@ const cash: ListedDocument = {
 };
 const placeholder: ListedDocument = {
     id: "ph-online_order-0123456789ab", type: "online_order", status: "incomplete", title: "Online Order 88",
-    referenced_by: [], order_number: "88",
+    referenced_by: [], order_number: "88", placed_date: null, placed_time: null, pickup_store_number: null, payments: [],
 };
 const docs = [card, paidWithCard, cash, placeholder];
 
 const view = (change: Partial<ListView> = {}): ListView => ({ ...DEFAULT_LIST_VIEW, ...change });
 const ids = (list: ListedDocument[]) => list.map((doc) => doc.id);
+
+describe("gift card history rows", () => {
+    it("searches the transaction and order numbers on every history row", () => {
+        expect(ids(filterAndSort(docs, view({ query: "88812345" })))).toEqual(["1"]);
+        expect(ids(filterAndSort(docs, view({ query: "11112222" })))).toEqual(["1"]);
+    });
+
+    it("searches only the Activation row's store", () => {
+        expect(ids(filterAndSort(docs, view({ query: "017" })))).toEqual([]); // a non-activation row's store
+        expect(matchesQuery(card, "042")).toBe(true);
+    });
+
+    it("dates the card by its Activation row, not its first row", () => {
+        // The Activation row is 05-01-2026; the order row (06-20-2026) would sort it first.
+        expect(ids(filterAndSort(docs, view({ sort: "date-desc" })))).toEqual(["1", "2", "3", placeholder.id]);
+        expect(matchesQuery(card, "05-01-2026")).toBe(true);
+    });
+});
 
 describe("keyword search", () => {
     it("finds a card by its last 4 digits, and every document that paid with it", () => {

@@ -1,4 +1,4 @@
-"""Investigation endpoints (api.md "Endpoints"). Thin: the work is in investigation_service."""
+"""Investigation endpoints. Thin: the work is in investigation_service."""
 
 from fastapi import APIRouter, Response
 

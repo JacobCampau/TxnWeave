@@ -3,8 +3,8 @@ import { NavLink } from "react-router-dom";
 import type { Investigation } from "../types/investigation";
 import { localTime } from "./localTime";
 
-// The autosave is the server database (B2): "Saving…" while a write is in flight, "Not saved"
-// after a write failed, otherwise "Saved HH:MM" from the last change (UI-3).
+// The autosave is the server database: "Saving…" while a write is in flight, "Not saved"
+// after a write failed, otherwise "Saved HH:MM" from the last change.
 export type AutosaveState = "saving" | "failed" | "saved";
 
 interface TopBarProps {
@@ -15,11 +15,11 @@ interface TopBarProps {
     onSave: () => void;
     onLoad: () => void;
     // Asked before a tab opens its page. false: the page has unsaved edits, so App asks
-    // "Discard changes?" first and navigates itself on Discard (UI-14).
+    // "Discard changes?" first and navigates itself on Discard.
     canLeaveTo: (path: string) => boolean;
 }
 
-// The three tabs (app-shell "Tabs", D26).
+// The three tabs.
 const TABS = [
     { path: "/", label: "Investigation" },
     { path: "/documents", label: "Documents" },
@@ -28,7 +28,7 @@ const TABS = [
 
 const NAME_LIMIT = 200;
 
-// Top bar (D6): wordmark, tabs, investigation name with inline Rename (D30), autosave status,
+// Top bar: wordmark, tabs, investigation name with inline Rename, autosave status,
 // Load, Save, and the reserved user-menu slot.
 export default function TopBar({ investigation, autosave, busy, onRename, onSave, onLoad, canLeaveTo }: TopBarProps) {
     const [editing, setEditing] = useState(false);
@@ -48,13 +48,13 @@ export default function TopBar({ investigation, autosave, busy, onRename, onSave
     async function commit() {
         if (done.current) return;
         if (draft.length > NAME_LIMIT) {
-            setTooLong(true); // UI-25: shown, and nothing is saved
+            setTooLong(true); // Shown, and nothing is saved
             return;
         }
         done.current = true;
         setEditing(false);
         if ((draft.trim() || null) !== (investigation?.name ?? null)) {
-            await onRename(draft.trim() || null); // blank saves as null (BD32)
+            await onRename(draft.trim() || null); // blank saves as null
         }
     }
 
@@ -135,7 +135,7 @@ export default function TopBar({ investigation, autosave, busy, onRename, onSave
                     Save
                 </button>
             </div>
-            {/* Reserved for the future user menu (D6, IAM is out of scope). */}
+            {/* Reserved for the future user menu (accounts are out of scope). */}
             <span className="top-bar__user-slot" aria-hidden="true" />
         </header>
     );

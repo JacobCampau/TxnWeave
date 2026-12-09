@@ -4,7 +4,7 @@ interface ApiErrorBannerProps {
 }
 
 // Shown under the top bar when the app can't load from the backend (app-shell's ApiErrorBanner).
-// Crimson with white text, and an ink Retry button (color-system).
+// Crimson with white text, and an ink Retry button.
 export default function ApiErrorBanner({ message, onRetry }: ApiErrorBannerProps) {
     return (
         <div className="api-error-banner" role="alert">

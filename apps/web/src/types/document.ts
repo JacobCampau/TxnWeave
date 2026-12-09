@@ -1,4 +1,4 @@
-// Document types (data-model.md). Field names and value formats match the backend's
+// Document types. Field names and value formats match the backend's
 // DocumentIn / DocumentOut (apps/api schemas/documents.py).
 // Dates are ISO "YYYY-MM-DD", times "HH:MM" (24h), amounts are integer cents.
 // The backend also sends investigation_id, created_at and updated_at; the UI doesn't use them yet.
@@ -25,7 +25,7 @@ export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
 };
 
 // One payment row. gift_card_number is set only when type is "gift_card".
-// amount_cents is from the transaction's point of view (BD25): negative = returned to this tender.
+// amount_cents is from the transaction's point of view: negative = returned to this tender.
 export interface Payment {
     type: PaymentType;
     gift_card_number: string | null;
@@ -35,9 +35,9 @@ export interface Payment {
 interface DocumentBase {
     id: string; // DocumentId: a saved document's integer ID as a string
     status: "complete"; // saved documents are always complete; placeholders are "incomplete"
-    title: string; // display title, built by the backend (BD24)
+    title: string; // display title, built by the backend
     notes: string | null;
-    important: boolean; // BD27: set on the form (D32) or the PropertyPanel (D31)
+    important: boolean; // Set on the form or the PropertyPanel
     referenced_by: DocumentRef[];
 }
 
@@ -51,28 +51,39 @@ export interface TransactionDoc extends DocumentBase {
     payments: Payment[];
 }
 
-// Activation and history amounts are from the card's point of view (BD25).
-export interface GiftCardActivation {
-    transaction_number: string;
-    date: string;
-    time: string;
-    store_number: string | null;
-    amount_cents: number | null;
-}
+export type HistoryRowType = "transaction" | "online_order";
 
+export const HISTORY_ROW_TYPES: HistoryRowType[] = ["transaction", "online_order"];
+
+export const HISTORY_ROW_TYPE_LABELS: Record<HistoryRowType, string> = {
+    transaction: "Transaction",
+    online_order: "Online order",
+};
+
+// One row of a card's history: a Transaction or an Online Order. Only the number field that
+// matches `type` is set. For an order row, date and time are the order's placed date and time.
+// Exactly one row of a saved card has `activation: true`. Amounts are from the card's point of
+// view: positive = added to the card, negative = spent from it.
 export interface GiftCardHistoryEntry {
-    transaction_number: string;
+    type: HistoryRowType;
+    transaction_number: string | null;
+    order_number: string | null;
     date: string;
     time: string;
     store_number: string | null;
     amount_cents: number | null;
+    activation: boolean;
 }
 
 export interface GiftCardDoc extends DocumentBase {
     type: "gift_card";
     gift_card_number: string;
-    activation: GiftCardActivation;
     history: GiftCardHistoryEntry[];
+}
+
+// The row marked as the activation. An incomplete Gift Card has none.
+export function activationRow(doc: { history: GiftCardHistoryEntry[] }): GiftCardHistoryEntry | null {
+    return doc.history.find((row) => row.activation) ?? null;
 }
 
 export interface OnlineOrderDoc extends DocumentBase {
@@ -102,14 +113,14 @@ export type TxnDocument = TransactionDoc | GiftCardDoc | OnlineOrderDoc | MiscDo
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 // A document as a form produces it: the body of POST / PUT (the backend's DocumentIn).
-// It carries `important` (D32): a PUT without it would clear the flag set on the graph (D31).
+// It carries `important`: a PUT without it would clear the flag set on the graph.
 export type NewDocument = DistributiveOmit<TxnDocument, "id" | "title" | "status" | "referenced_by">;
 
 // ---- Incomplete nodes (placeholders) ----
-// Something other documents reference but that has no document yet (B4). The backend works
+// Something other documents reference but that has no document yet. The backend works
 // these out from the saved documents on every read (relationship_service.py) and returns
 // them in the same list, with status "incomplete". Only the fields the references tell us are
-// known; the rest are null (relationship-resolution 3.7).
+// known; the rest are null.
 
 // A prefilled payment row. The amount is null when the history entry it came from had none.
 export interface PrefillPayment {
@@ -119,7 +130,7 @@ export interface PrefillPayment {
 }
 
 interface PlaceholderBase {
-    id: string; // "ph-<type>-<hash>", never contains a card number (B13)
+    id: string; // "ph-<type>-<hash>", never contains a card number
     status: "incomplete";
     title: string;
     referenced_by: DocumentRef[];
@@ -140,9 +151,15 @@ export interface GiftCardPlaceholder extends PlaceholderBase {
     history: GiftCardHistoryEntry[];
 }
 
+// Gift Card order history rows prefill the placed date, time and pickup store (when they agree)
+// and one gift card payment row each. A Misc reference prefills nothing.
 export interface OnlineOrderPlaceholder extends PlaceholderBase {
     type: "online_order";
     order_number: string;
+    placed_date: string | null;
+    placed_time: string | null;
+    pickup_store_number: string | null;
+    payments: PrefillPayment[];
 }
 
 export type Placeholder = TransactionPlaceholder | GiftCardPlaceholder | OnlineOrderPlaceholder;
@@ -150,8 +167,8 @@ export type Placeholder = TransactionPlaceholder | GiftCardPlaceholder | OnlineO
 // Everything the Documents list shows: saved documents and incomplete nodes.
 export type ListedDocument = TxnDocument | Placeholder;
 
-// One document that references another (data-model DocumentRef). "ambiguous" means the
-// reference also matched other documents (BD3).
+// One document that references another. "ambiguous" means the
+// reference also matched other documents.
 export interface DocumentRef {
     id: string;
     type: DocumentType;

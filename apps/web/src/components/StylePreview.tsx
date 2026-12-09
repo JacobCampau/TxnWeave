@@ -2,7 +2,7 @@ import { palette } from "../styles/palette";
 import type { EdgeColorToken, NodeColorToken, NodeShape } from "../types/settings";
 
 const SIZE = 32;
-const BORDER = 2; // every node keeps its 2px ink border (D27)
+const BORDER = 2; // every node keeps its 2px ink border
 
 // Points for each polygon shape, in a 0..1 box. Ellipse and the rectangles are drawn separately.
 const POLYGONS: Partial<Record<NodeShape, [number, number][]>> = {
@@ -36,7 +36,7 @@ interface NodeShapeProps {
 }
 
 // One node shape inside an <svg>, filling a size × size box (inset by the stroke). NodePreview and
-// the graph legend (D37) both draw with it, so they always match.
+// the graph legend both draw with it, so they always match.
 export function NodeShapeSvg({ shape, x, y, size, strokeWidth, ...paint }: NodeShapeProps) {
     const inset = strokeWidth / 2 + 1; // keep the whole stroke inside the box
     const inner = size - inset * 2;
@@ -60,7 +60,7 @@ interface NodePreviewProps {
     size?: number; // pixels; the settings page uses the default 32
 }
 
-// One shape-and-color chip, as the node will look on the graph (settings-page "Layout").
+// One shape-and-color chip, as the node will look on the graph.
 export function NodePreview({ color, shape, size = SIZE }: NodePreviewProps) {
     return (
         <svg className="style-preview" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">

@@ -11,8 +11,8 @@ import { useToast } from "./Toast";
 interface GraphCanvasProps {
     investigationId: number;
     elements: ElementDefinition[];
-    // true when `elements` is a refetch that must keep the current zoom and pan (UI-26, UI-38
-    // step 5). false on a page open, which fits the view.
+    // true when `elements` is a refetch that must keep the current zoom and pan.
+    // false on a page open, which fits the view.
     keepView: boolean;
     settings: InvestigationSettings;
     showEdgeLabels: boolean;
@@ -21,11 +21,11 @@ interface GraphCanvasProps {
     onReady: (cy: Core | null) => void; // hands the instance to the toolbar
 }
 
-// Drags within this time of each other are sent as one PATCH (UI-36).
+// Drags within this time of each other are sent as one PATCH.
 const DRAG_BATCH_MS = 250;
 
-// The read-only Cytoscape graph on the mist canvas (D7). Users can pan, zoom and drag nodes,
-// but never add, link or delete them. Every node's position is saved on the server (D8, BD35).
+// The read-only Cytoscape graph on the mist canvas. Users can pan, zoom and drag nodes,
+// but never add, link or delete them. Every node's position is saved on the server.
 export default function GraphCanvas({
     investigationId,
     elements,
@@ -61,12 +61,12 @@ export default function GraphCanvas({
             minZoom: 0.2,
             maxZoom: 4,
         });
-        cy.on("tap", "node", (event) => onSelectRef.current(event.target.id())); // UI-6
+        cy.on("tap", "node", (event) => onSelectRef.current(event.target.id()));
         cy.on("tap", (event) => {
             if (event.target === cy) onSelectRef.current(null); // empty canvas closes the panel
         });
 
-        // UI-36: every drop goes into a batch, sent 250 ms after the last one.
+        // Every drop goes into a batch, sent 250 ms after the last one.
         let pending: Positions = {};
         let timer: ReturnType<typeof setTimeout> | null = null;
         const flush = (keepalive: boolean) => {
@@ -100,26 +100,26 @@ export default function GraphCanvas({
         };
     }, []);
 
-    // Settings change only colors and shapes, so restyle without moving any node (UI-29).
+    // Settings change only colors and shapes, so restyle without moving any node.
     // Declared before the elements effect so placement measures styled nodes and labels.
     useEffect(() => {
         cyRef.current?.style(buildStylesheet(settings));
     }, [settings]);
 
-    // New data from the backend: replace every element and place the nodes (UI-38).
+    // New data from the backend: replace every element and place the nodes.
     useEffect(() => {
         const cy = cyRef.current;
         if (!cy) return;
         const viewport = keepView ? { zoom: cy.zoom(), pan: { ...cy.pan() } } : null;
         cy.batch(() => {
             cy.elements().remove();
-            cy.add(elements); // nodes with a saved `position` go straight there (step 1)
+            cy.add(elements); // nodes with a saved `position` go straight there
         });
         const current = ++generation.current;
         void arrange(cy, elements, viewport, () => current === generation.current && !cy.destroyed());
     }, [elements]); // keepView only matters together with new elements
 
-    // Edge labels on or off (D11). Runs after new elements too, so new edges follow the toggle.
+    // Edge labels on or off. Runs after new elements too, so new edges follow the toggle.
     useEffect(() => {
         cyRef.current?.edges().toggleClass("no-label", !showEdgeLabels);
     }, [showEdgeLabels, elements]);
@@ -132,7 +132,7 @@ export default function GraphCanvas({
         if (selectedId) cy.getElementById(selectedId).select();
     }, [selectedId, elements]);
 
-    // UI-38 steps 2 to 5. `stillCurrent` turns false if newer data arrived or the page closed
+    // Places and saves the nodes. `stillCurrent` turns false if newer data arrived or the page closed
     // while a layout was running; then nothing is saved and the view is left alone.
     async function arrange(
         cy: Core,
@@ -150,7 +150,7 @@ export default function GraphCanvas({
             if (!stillCurrent()) return;
             putLayout(iid, collectPositions(cy)).catch(() => toastRef.current("Couldn't save node positions", "error"));
         } else if (newIds.length > 0) {
-            // Step 3: place only the new nodes (D38), then PATCH them and whatever moved.
+            // Step 3: place only the new nodes, then PATCH them and whatever moved.
             const changed = await placeNewNodes(cy, newIds);
             if (!stillCurrent()) return;
             patchLayout(iid, collectPositions(cy, changed)).catch(() =>
@@ -160,7 +160,7 @@ export default function GraphCanvas({
         // Step 4 (everything placed) moves and saves nothing.
 
         if (!stillCurrent()) return;
-        if (viewport) cy.viewport(viewport); // step 5: a refetch keeps the view
+        if (viewport) cy.viewport(viewport); // A refetch keeps the view
         else fitView(cy);
     }
 
@@ -168,7 +168,7 @@ export default function GraphCanvas({
         <>
             <div ref={containerRef} className="graph-canvas" aria-label="Investigation graph" />
             {elements.length === 0 && (
-                // UI-4: the empty state.
+                // The empty state.
                 <div className="graph-empty">
                     <p className="empty-state">add forms to begin graphing</p>
                     <button type="button" className="button button--secondary" onClick={() => navigate("/documents")}>
