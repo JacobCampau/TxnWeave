@@ -7,11 +7,11 @@ How to run your own copy of TxnWeave. All commands are run from the repo root un
 You need Docker with the Compose plugin.
 
 ```bash
-docker compose up --build
+docker compose up -d --build
 ```
 
-- Web app: http://127.0.0.1:5173
-- API: http://127.0.0.1:8000 (all endpoints start with `/api`)
+- Web app: http://localhost:5173
+- API: http://localhost:8000 (all endpoints start with `/api`)
 
 Both ports listen on `127.0.0.1` only, so the app can't be reached from other machines.
 
