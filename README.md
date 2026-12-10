@@ -2,6 +2,10 @@
 ## What is TxnWeave?
 A graphing web application meant to assist retail security agents in identifying suspicious activity and visually understanding long term fraud cases. Developed with gift card fraud in mind, this web application allows users to fill out information from their stores and then see this information graphed to better find patterns and suspicious behavior in their stores. 
 
-## How to run TxnWeave
+## AI Use in TxnWeave
+This project was created to accomplish two goals. The first was to help my team better communicate complex theft incidents. The second was to give myself experience in coding alongside AI with a controlled approach. To accomplish this, I used ClaudeCode while using a mix of planning mode, manual mode, and auto mode. All code generate by Claude AI was reviewed to ensure the structure makes sense and to ensure I maintained a high understanding of the project.
 
-## How to use TxnWeave
+Overall, my impression of AI use in a project was a mixed one. I have spent the previous four plus years having to spend a majority of my time coding and debugging complex issues. But now I spend most of the time planning the project and reviewing code. It excites me to imagine what cool things can be built at the speed AI allows, but I am concerned of becoming overly reliant on the tool. In my experience on this project alone, I have seen how easy it is to just lazily allow an AI tool to create a large chunk of code without proper oversight.
+
+## How to run TxnWeave
+In order to run your own local deployment of the tool, follow the directions in [local-setup](/docs/setup/local-setup.md).
